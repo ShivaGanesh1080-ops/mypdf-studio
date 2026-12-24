@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ScanText, Upload, Copy, Download, Loader2, CheckCircle, 
-  AlertCircle, Cpu, FileText, Sparkles, RefreshCw, Layers
+  AlertCircle, Cpu, FileText, Sparkles, RefreshCw, Layers, Eye, EyeOff
 } from 'lucide-react';
 import { clientOcrPdf } from '../services/clientPdfService';
+import PdfPreview from './PdfPreview';
 
-export default function OcrStudio() {
+export default function OcrStudio({ incomingFile, onConsumeIncomingFile }) {
   const [file, setFile] = useState(null);
   const [language, setLanguage] = useState('eng');
   const [loading, setLoading] = useState(false);
@@ -14,6 +15,19 @@ export default function OcrStudio() {
   const [ocrResult, setOcrResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
+  const [showSourcePreview, setShowSourcePreview] = useState(false);
+
+  useEffect(() => {
+    if (incomingFile) {
+      setFile(incomingFile);
+      setErrorMsg('');
+      setOcrResult(null);
+      setProgressStatus('');
+      setProgressPercent(0);
+      setShowSourcePreview(false);
+      if (onConsumeIncomingFile) onConsumeIncomingFile();
+    }
+  }, [incomingFile, onConsumeIncomingFile]);
 
   const handleFileUpload = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -22,6 +36,7 @@ export default function OcrStudio() {
       setOcrResult(null);
       setProgressStatus('');
       setProgressPercent(0);
+      setShowSourcePreview(false);
     }
   };
 
@@ -134,6 +149,18 @@ export default function OcrStudio() {
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Multi-page scanned contracts, forms, or papers</p>
               </div>
             </div>
+            {file && (
+              <div className="mt-2.5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowSourcePreview((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                >
+                  {showSourcePreview ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <span>{showSourcePreview ? 'Hide PDF Preview' : 'Preview PDF'}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="bg-slate-50 dark:bg-slate-950/60 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex flex-col justify-between h-full transition-colors">
@@ -181,6 +208,15 @@ export default function OcrStudio() {
           </div>
 
         </div>
+
+        {/* Live PDF Preview */}
+        {showSourcePreview && file && (
+          <PdfPreview
+            file={file}
+            fileName={file.name}
+            onClose={() => setShowSourcePreview(false)}
+          />
+        )}
 
         {/* Live progress indicator when processing */}
         {loading && (

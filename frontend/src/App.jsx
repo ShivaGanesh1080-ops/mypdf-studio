@@ -11,6 +11,10 @@ import { ShieldCheck, HardDrive, Cpu, Sparkles, WifiOff } from 'lucide-react';
 export default function App() {
   const [activeTab, setActiveTab] = useState('core');
   const [activeCoreToolId, setActiveCoreToolId] = useState('merge');
+  const [activeConverterMode, setActiveConverterMode] = useState('img2pdf');
+  const [chainedCoreFile, setChainedCoreFile] = useState(null);
+  const [chainedVisualFile, setChainedVisualFile] = useState(null);
+  const [chainedOcrFile, setChainedOcrFile] = useState(null);
   const [apiKey, setApiKey] = useState('');
   const [backendHealthy, setBackendHealthy] = useState(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -122,6 +126,21 @@ export default function App() {
     if (action.toolId) {
       setActiveCoreToolId(action.toolId);
     }
+    if (action.converterType) {
+      setActiveConverterMode(action.converterType);
+    }
+  };
+
+  const handleChainToCore = (toolId, pdfFile) => {
+    setActiveCoreToolId(toolId);
+    setChainedCoreFile(pdfFile);
+    setActiveTab('core');
+  };
+
+  const handleChainToTab = (tabId, pdfFile) => {
+    if (tabId === 'visual') setChainedVisualFile(pdfFile);
+    else if (tabId === 'ocr') setChainedOcrFile(pdfFile);
+    setActiveTab(tabId);
   };
 
   return (
@@ -157,11 +176,32 @@ export default function App() {
               backendHealthy={backendHealthy} 
               activeToolId={activeCoreToolId}
               onToolChange={setActiveCoreToolId}
+              incomingFile={chainedCoreFile}
+              onConsumeIncomingFile={() => setChainedCoreFile(null)}
+              onChainToTab={handleChainToTab}
             />
           )}
-          {activeTab === 'visual' && <VisualStudio />}
-          {activeTab === 'converter' && <FormatConverter backendHealthy={backendHealthy} />}
-          {activeTab === 'ocr' && <OcrStudio />}
+          {activeTab === 'visual' && (
+            <VisualStudio
+              incomingFile={chainedVisualFile}
+              onConsumeIncomingFile={() => setChainedVisualFile(null)}
+            />
+          )}
+          {activeTab === 'converter' && (
+            <FormatConverter
+              backendHealthy={backendHealthy}
+              activeConverterMode={activeConverterMode}
+              onConverterModeChange={setActiveConverterMode}
+              onChainToCore={handleChainToCore}
+              onChainToTab={handleChainToTab}
+            />
+          )}
+          {activeTab === 'ocr' && (
+            <OcrStudio
+              incomingFile={chainedOcrFile}
+              onConsumeIncomingFile={() => setChainedOcrFile(null)}
+            />
+          )}
           {activeTab === 'ai' && (
             <AiAssistant
               apiKey={apiKey}

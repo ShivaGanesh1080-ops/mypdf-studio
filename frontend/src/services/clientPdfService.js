@@ -444,32 +444,128 @@ export async function clientImagesToPdf(files, pageSize = 'fit', orientation = '
   return new Blob([pdfBytes], { type: 'application/pdf' });
 }
 
+function parseHexRgb(colorHex, fallback = [0.25, 0.25, 0.25]) {
+  if (!colorHex || typeof colorHex !== 'string') return rgb(...fallback);
+  const cleanHex = colorHex.replace('#', '');
+  if (cleanHex.length < 6) return rgb(...fallback);
+  const r = parseInt(cleanHex.substring(0, 2), 16);
+  const g = parseInt(cleanHex.substring(2, 4), 16);
+  const b = parseInt(cleanHex.substring(4, 6), 16);
+  if (isNaN(r) || isNaN(g) || isNaN(b)) return rgb(...fallback);
+  return rgb(r / 255, g / 255, b / 255);
+}
+
+function dataUrlToUint8Array(dataUrl) {
+  const base64Data = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+  const binaryStr = atob(base64Data);
+  const bytes = new Uint8Array(binaryStr.length);
+  for (let i = 0; i < binaryStr.length; i++) {
+    bytes[i] = binaryStr.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export async function destroyPdfJsDoc(doc) {
+  if (!doc) return;
+  try {
+    await doc.cleanup?.();
+  } catch {}
+  try {
+    await doc.loadingTask?.destroy?.();
+  } catch {}
+}
+
 /**
- * In-browser PDF compression using object stream optimization and metadata stripping.
+ * In-browser PDF compression with genuine iLovePDF-style compression levels:
+ * - 'high' (Less Compression): Lossless object stream & metadata optimization
+ * - 'medium' (Recommended): Compares lossless vs 130 DPI @ 0.72 JPEG, keeps smaller
+ * - 'low' (Extreme Compression): 96 DPI @ 0.50 JPEG re-encoding for heavy image PDFs (never inflates tiny text PDFs)
  */
-export async function clientCompressPdf(file, quality = 'medium') {
+export async function clientCompressPdf(file, quality = 'medium', onProgress = null) {
   const originalSize = file.size;
   const arrayBuffer = await file.arrayBuffer();
+
+  if (onProgress) onProgress({ status: 'Optimizing PDF object streams...', progress: 20 });
   const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
 
-  // Streamline document metadata
+  // Strip bloat metadata cleanly
   pdfDoc.setProducer('MyPDF Studio (Local Engine)');
   pdfDoc.setCreator('MyPDF Studio');
 
-  const compressedBytes = await pdfDoc.save({
+  const losslessBytes = await pdfDoc.save({
     useObjectStreams: true,
     addDefaultPage: false,
   });
 
-  const newSize = compressedBytes.byteLength;
+  let finalBytes = losslessBytes;
+  let compressionNote = 'Lossless object-stream optimization applied.';
+
+  if (quality === 'low' || quality === 'medium') {
+    const dpiScale = quality === 'low' ? 96 / 72 : 130 / 72;
+    const jpegQuality = quality === 'low' ? 0.5 : 0.72;
+
+    try {
+      const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+      const pdf = await loadingTask.promise;
+      const numPages = pdf.numPages;
+      const rasterDoc = await PDFDocument.create();
+      rasterDoc.setProducer('MyPDF Studio (Compressed)');
+
+      for (let i = 1; i <= numPages; i++) {
+        if (onProgress) {
+          onProgress({
+            status: `Compressing page ${i} of ${numPages} (${quality === 'low' ? 'Extreme' : 'Balanced'})...`,
+            progress: 25 + Math.round((i / numPages) * 65),
+          });
+        }
+        const page = await pdf.getPage(i);
+        const viewport = page.getViewport({ scale: dpiScale });
+        const origVp = page.getViewport({ scale: 1.0 });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.floor(viewport.width));
+        canvas.height = Math.max(1, Math.floor(viewport.height));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const jpegUrl = canvas.toDataURL('image/jpeg', jpegQuality);
+        const embeddedImg = await rasterDoc.embedJpg(dataUrlToUint8Array(jpegUrl));
+
+        const newPage = rasterDoc.addPage([origVp.width, origVp.height]);
+        newPage.drawImage(embeddedImg, {
+          x: 0,
+          y: 0,
+          width: origVp.width,
+          height: origVp.height,
+        });
+      }
+      await destroyPdfJsDoc(pdf);
+
+      const rasterBytes = await rasterDoc.save({ useObjectStreams: true });
+      if (rasterBytes.byteLength < losslessBytes.byteLength) {
+        finalBytes = rasterBytes;
+        compressionNote = quality === 'low'
+          ? 'Extreme image & stream compression applied.'
+          : 'Balanced visual compression applied.';
+      }
+    } catch (err) {
+      console.warn('Raster compression skipped, using lossless:', err);
+    }
+  }
+
+  if (onProgress) onProgress({ status: 'Finalizing compressed PDF...', progress: 100 });
+  const newSize = finalBytes.byteLength;
   const savedBytes = Math.max(0, originalSize - newSize);
   const ratio = originalSize > 0 ? ((savedBytes / originalSize) * 100).toFixed(1) : '0.0';
 
   return {
-    blob: new Blob([compressedBytes], { type: 'application/pdf' }),
+    blob: new Blob([finalBytes], { type: 'application/pdf' }),
     originalSize,
     compressedSize: newSize,
     reductionRatio: parseFloat(ratio),
+    note: compressionNote,
   };
 }
 
@@ -1275,14 +1371,7 @@ export async function clientGrayscalePdf(file, onProgress = null) {
     ctx.putImageData(imgData, 0, 0);
 
     const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.88);
-    const base64Data = jpegDataUrl.split(',')[1];
-    const binaryStr = atob(base64Data);
-    const jpegBytes = new Uint8Array(binaryStr.length);
-    for (let b = 0; b < binaryStr.length; b++) {
-      jpegBytes[b] = binaryStr.charCodeAt(b);
-    }
-
-    const embeddedImg = await newDoc.embedJpg(jpegBytes);
+    const embeddedImg = await newDoc.embedJpg(dataUrlToUint8Array(jpegDataUrl));
     const origViewport = page.getViewport({ scale: 1.0 });
     const newPage = newDoc.addPage([origViewport.width, origViewport.height]);
     newPage.drawImage(embeddedImg, {
@@ -1296,5 +1385,874 @@ export async function clientGrayscalePdf(file, onProgress = null) {
   if (onProgress) onProgress({ status: 'Finalizing monochrome document...', progress: 98 });
   const pdfBytes = await newDoc.save({ useObjectStreams: true });
   return new Blob([pdfBytes], { type: 'application/pdf' });
+}
+
+// ============================================================================
+// iLovePDF Feature Parity Extensions (100% Client-Side RAM Execution)
+// ============================================================================
+
+/**
+ * Advanced Split & Extract PDF:
+ * - 'range': Extract specified pages combined into a single PDF
+ * - 'extract_each': Extract each selected page as a separate PDF inside a ZIP
+ * - 'fixed': Split document every N pages into separate PDFs inside a ZIP
+ */
+export async function clientSplitPdfAdvanced(file, { mode = 'range', pageRangeStr = 'all', fixedInterval = 1 }) {
+  const arrayBuffer = await file.arrayBuffer();
+  const srcDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+  const totalPages = srcDoc.getPageCount();
+  const baseName = file.name.replace(/\.pdf$/i, '');
+
+  if (mode === 'range') {
+    const selectedIndices = parsePageRange(pageRangeStr, totalPages);
+    if (selectedIndices.length === 0) {
+      throw new Error('No valid pages matched the specified range.');
+    }
+    const newDoc = await PDFDocument.create();
+    const copiedPages = await newDoc.copyPages(srcDoc, selectedIndices);
+    copiedPages.forEach((p) => newDoc.addPage(p));
+    const bytes = await newDoc.save({ useObjectStreams: true });
+    return {
+      blob: new Blob([bytes], { type: 'application/pdf' }),
+      isZip: false,
+      fileName: `extracted_${baseName}.pdf`,
+      count: selectedIndices.length,
+    };
+  }
+
+  const zip = new JSZip();
+
+  if (mode === 'extract_each') {
+    const selectedIndices = parsePageRange(pageRangeStr || 'all', totalPages);
+    if (selectedIndices.length === 0) {
+      throw new Error('No valid pages selected to extract.');
+    }
+    for (const idx of selectedIndices) {
+      const singleDoc = await PDFDocument.create();
+      const [copied] = await singleDoc.copyPages(srcDoc, [idx]);
+      singleDoc.addPage(copied);
+      const bytes = await singleDoc.save({ useObjectStreams: true });
+      zip.file(`${baseName}_page_${String(idx + 1).padStart(3, '0')}.pdf`, bytes);
+    }
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    return {
+      blob: zipBlob,
+      isZip: true,
+      fileName: `${baseName}_extracted_pages.zip`,
+      count: selectedIndices.length,
+    };
+  }
+
+  // mode === 'fixed'
+  const step = Math.max(1, parseInt(fixedInterval, 10) || 1);
+  let part = 1;
+  for (let start = 0; start < totalPages; start += step) {
+    const end = Math.min(start + step, totalPages);
+    const indices = [];
+    for (let p = start; p < end; p++) indices.push(p);
+
+    const chunkDoc = await PDFDocument.create();
+    const copied = await chunkDoc.copyPages(srcDoc, indices);
+    copied.forEach((p) => chunkDoc.addPage(p));
+    const bytes = await chunkDoc.save({ useObjectStreams: true });
+    zip.file(`${baseName}_part_${String(part).padStart(2, '0')}_p${start + 1}-${end}.pdf`, bytes);
+    part++;
+  }
+
+  const zipBlob = await zip.generateAsync({ type: 'blob' });
+  return {
+    blob: zipBlob,
+    isZip: true,
+    fileName: `${baseName}_split_parts.zip`,
+    count: part - 1,
+  };
+}
+
+/**
+ * Repair corrupted / damaged PDF cross-reference tables & object streams locally.
+ */
+export async function clientRepairPdf(file, onProgress = null) {
+  const arrayBuffer = await file.arrayBuffer();
+
+  // Pass 1: Lenient vector recovery via pdf-lib
+  if (onProgress) onProgress({ status: 'Scanning PDF xref tables & object streams...', progress: 25 });
+  try {
+    const srcDoc = await PDFDocument.load(arrayBuffer, {
+      ignoreEncryption: true,
+      throwOnInvalidObject: false,
+      updateMetadata: false,
+    });
+    const pageCount = srcDoc.getPageCount();
+    if (pageCount > 0) {
+      const cleanDoc = await PDFDocument.create();
+      cleanDoc.setProducer('MyPDF Studio (Repaired Vector Document)');
+      const indices = Array.from({ length: pageCount }, (_, i) => i);
+      let recovered = 0;
+      for (const idx of indices) {
+        try {
+          const [p] = await cleanDoc.copyPages(srcDoc, [idx]);
+          cleanDoc.addPage(p);
+          recovered++;
+        } catch {}
+      }
+      if (recovered > 0) {
+        if (onProgress) onProgress({ status: 'Rebuilding clean document structure...', progress: 90 });
+        const bytes = await cleanDoc.save({ useObjectStreams: true });
+        return {
+          blob: new Blob([bytes], { type: 'application/pdf' }),
+          recoveredPages: recovered,
+          method: 'Lossless XRef & Object Stream Rebuild',
+        };
+      }
+    }
+  } catch (vecErr) {
+    console.warn('Vector repair failed, trying resilient pdf.js page rescue:', vecErr);
+  }
+
+  // Pass 2: Fault-tolerant raster rescue via pdfjs-dist
+  if (onProgress) onProgress({ status: 'Running deep page recovery parser...', progress: 45 });
+  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+  const pdf = await loadingTask.promise;
+  const numPages = pdf.numPages;
+  const rescueDoc = await PDFDocument.create();
+  rescueDoc.setProducer('MyPDF Studio (Deep Page Recovery)');
+
+  let rescued = 0;
+  for (let i = 1; i <= numPages; i++) {
+    try {
+      if (onProgress) {
+        onProgress({ status: `Rescuing page ${i} of ${numPages}...`, progress: 45 + Math.round((i / numPages) * 45) });
+      }
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const origVp = page.getViewport({ scale: 1.0 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const jpegUrl = canvas.toDataURL('image/jpeg', 0.9);
+      const img = await rescueDoc.embedJpg(dataUrlToUint8Array(jpegUrl));
+      const newPage = rescueDoc.addPage([origVp.width, origVp.height]);
+      newPage.drawImage(img, { x: 0, y: 0, width: origVp.width, height: origVp.height });
+      rescued++;
+    } catch {}
+  }
+  await destroyPdfJsDoc(pdf);
+
+  if (rescued === 0) {
+    throw new Error('Document stream is fatally unreadable and contains no recoverable pages.');
+  }
+
+  const rescuedBytes = await rescueDoc.save({ useObjectStreams: true });
+  return {
+    blob: new Blob([rescuedBytes], { type: 'application/pdf' }),
+    recoveredPages: rescued,
+    method: 'Deep Visual Page Recovery',
+  };
+}
+
+/**
+ * Lossless vector Crop PDF by percentage margins across selected pages.
+ */
+export async function clientCropPdf(file, margins, pageRangeStr = 'all') {
+  const { topPct = 0, bottomPct = 0, leftPct = 0, rightPct = 0 } = margins || {};
+  if (topPct + bottomPct >= 92 || leftPct + rightPct >= 92) {
+    throw new Error('Crop margins are too large and leave no visible page area.');
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+  const pages = pdfDoc.getPages();
+  const indices = parsePageRange(pageRangeStr, pages.length);
+
+  for (const idx of indices) {
+    const page = pages[idx];
+    const box = page.getCropBox() || page.getMediaBox();
+    const { x, y, width, height } = box;
+
+    const newX = x + (width * leftPct) / 100;
+    const newY = y + (height * bottomPct) / 100;
+    const newW = Math.max(20, width * (1 - (leftPct + rightPct) / 100));
+    const newH = Math.max(20, height * (1 - (topPct + bottomPct) / 100));
+
+    page.setCropBox(newX, newY, newW, newH);
+    page.setMediaBox(newX, newY, newW, newH);
+  }
+
+  const bytes = await pdfDoc.save({ useObjectStreams: true });
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+
+/**
+ * Digitally Sign PDF with crisp vector-embedded PNG signature & optional date stamp.
+ */
+export async function clientSignPdf(file, { signatureDataUrl, placements = [], applyTo = 'last', dateText = '' }) {
+  if (!signatureDataUrl) {
+    throw new Error('Please draw, type, or upload a signature first.');
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+  const sigImg = await pdfDoc.embedPng(dataUrlToUint8Array(signatureDataUrl));
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const pages = pdfDoc.getPages();
+
+  let targetPlacements = placements;
+  if (!targetPlacements || targetPlacements.length === 0) {
+    const defaultBox = { xPct: 0.62, yPct: 0.80, widthPct: 0.28, heightPct: 0.09 };
+    if (applyTo === 'all') {
+      targetPlacements = pages.map((_, idx) => ({ ...defaultBox, pageNumber: idx + 1 }));
+    } else if (applyTo === 'first') {
+      targetPlacements = [{ ...defaultBox, pageNumber: 1 }];
+    } else {
+      targetPlacements = [{ ...defaultBox, pageNumber: pages.length }];
+    }
+  }
+
+  const cleanDate = dateText ? sanitizeForWinAnsi(dateText, font) : '';
+
+  for (const pl of targetPlacements) {
+    const pageIdx = (pl.pageNumber || 1) - 1;
+    if (pageIdx < 0 || pageIdx >= pages.length) continue;
+
+    const page = pages[pageIdx];
+    const { width, height } = page.getSize();
+    const boxW = width * (pl.widthPct || 0.26);
+    const aspect = sigImg.height / Math.max(1, sigImg.width);
+    const boxH = boxW * aspect;
+    const x = width * (pl.xPct ?? 0.62);
+    // Convert top-left canvas normalized yPct to PDF bottom-left origin
+    const y = Math.max(12, height - height * (pl.yPct ?? 0.80) - boxH);
+
+    page.drawImage(sigImg, { x, y, width: boxW, height: boxH });
+
+    if (cleanDate) {
+      page.drawText(cleanDate, {
+        x,
+        y: Math.max(6, y - 11),
+        size: 8.5,
+        font,
+        color: rgb(0.25, 0.3, 0.38),
+      });
+    }
+  }
+
+  const bytes = await pdfDoc.save({ useObjectStreams: true });
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+
+/**
+ * Edit & Annotate PDF with text callouts, highlights, badges/stamps, and ink drawings.
+ */
+export async function clientEditAnnotatePdf(file, annotations = []) {
+  if (!annotations || annotations.length === 0) {
+    throw new Error('Add at least one text note, highlight, stamp, or drawing before exporting.');
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const pages = pdfDoc.getPages();
+
+  for (const ann of annotations) {
+    const pageIdx = (ann.pageNumber || 1) - 1;
+    if (pageIdx < 0 || pageIdx >= pages.length) continue;
+
+    const page = pages[pageIdx];
+    const { width, height } = page.getSize();
+    const x = width * (ann.xPct ?? 0.1);
+
+    if (ann.type === 'text') {
+      const fSize = Number(ann.fontSize) || 14;
+      const safeText = sanitizeForWinAnsi(ann.text || 'Note', fontBold);
+      const y = Math.max(10, height - height * (ann.yPct ?? 0.1) - fSize);
+      page.drawText(safeText, {
+        x,
+        y,
+        size: fSize,
+        font: ann.bold ? fontBold : fontReg,
+        color: parseHexRgb(ann.colorHex, [0.1, 0.12, 0.18]),
+      });
+    } else if (ann.type === 'highlight') {
+      const w = width * (ann.widthPct || 0.25);
+      const h = height * (ann.heightPct || 0.035);
+      const y = Math.max(4, height - height * (ann.yPct ?? 0.2) - h);
+      page.drawRectangle({
+        x,
+        y,
+        width: w,
+        height: h,
+        color: parseHexRgb(ann.colorHex || '#fde047', [0.99, 0.88, 0.28]),
+        opacity: ann.opacity ?? 0.4,
+      });
+    } else if (ann.type === 'stamp') {
+      const safeLabel = sanitizeForWinAnsi(ann.text || 'APPROVED', fontBold).toUpperCase();
+      const fSize = Number(ann.fontSize) || 14;
+      const textW = fontBold.widthOfTextAtSize(safeLabel, fSize);
+      const boxW = textW + 18;
+      const boxH = fSize + 12;
+      const y = Math.max(10, height - height * (ann.yPct ?? 0.15) - boxH);
+      const stampColor = parseHexRgb(ann.colorHex || '#dc2626', [0.86, 0.15, 0.15]);
+
+      page.drawRectangle({
+        x,
+        y,
+        width: boxW,
+        height: boxH,
+        borderColor: stampColor,
+        borderWidth: 2,
+        opacity: 0.12,
+        color: stampColor,
+      });
+      page.drawText(safeLabel, {
+        x: x + 9,
+        y: y + 7,
+        size: fSize,
+        font: fontBold,
+        color: stampColor,
+      });
+    } else if (ann.type === 'image' && ann.imageDataUrl) {
+      const img = await pdfDoc.embedPng(dataUrlToUint8Array(ann.imageDataUrl));
+      const boxW = width * (ann.widthPct || 0.3);
+      const boxH = height * (ann.heightPct || 0.2);
+      const y = Math.max(4, height - height * (ann.yPct ?? 0.2) - boxH);
+      page.drawImage(img, { x, y, width: boxW, height: boxH });
+    }
+  }
+
+  const bytes = await pdfDoc.save({ useObjectStreams: true });
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+
+/**
+ * Permanently Redact PDF content:
+ * Combines manual blackout boxes + keyword/PII regex coordinate matching,
+ * and optionally flattens redacted pages to raster so text cannot be copied or searched underneath.
+ */
+export async function clientRedactPdf(
+  file,
+  { rectsByPage = {}, searchTerms = [], autoPii = [], flattenRaster = true, onProgress = null }
+) {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+  const pages = pdfDoc.getPages();
+  const terms = searchTerms.map((t) => t.trim().toLowerCase()).filter(Boolean);
+
+  const piiPatterns = [];
+  if (autoPii.includes('email')) {
+    piiPatterns.push(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g);
+  }
+  if (autoPii.includes('phone')) {
+    piiPatterns.push(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)?\d{3}[\s.-]?\d{4}/g);
+  }
+  if (autoPii.includes('numbers')) {
+    piiPatterns.push(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4,}\b/g);
+  }
+
+  let redactedCount = 0;
+  const affectedPageIndices = new Set();
+
+  // Step 1: Locate keyword / PII bounding boxes via pdfjs-dist text transforms
+  if (terms.length > 0 || piiPatterns.length > 0) {
+    if (onProgress) onProgress({ status: 'Scanning text layer for sensitive keywords & PII...', progress: 25 });
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+    const jsDoc = await loadingTask.promise;
+
+    for (let i = 1; i <= jsDoc.numPages; i++) {
+      const jsPage = await jsDoc.getPage(i);
+      const pdfLibPage = pages[i - 1];
+      if (!pdfLibPage) continue;
+
+      const textContent = await jsPage.getTextContent();
+      for (const item of textContent.items) {
+        const str = item.str || '';
+        if (!str.trim()) continue;
+
+        const tx = item.transform[4];
+        const ty = item.transform[5];
+        const fontH = Math.hypot(item.transform[2], item.transform[3]) || item.height || 10;
+        const itemW = Math.max(8, item.width || str.length * fontH * 0.55);
+
+        const boxes = [];
+        const lower = str.toLowerCase();
+
+        for (const term of terms) {
+          let idx = lower.indexOf(term);
+          while (idx !== -1) {
+            const fracStart = idx / Math.max(1, str.length);
+            const fracLen = term.length / Math.max(1, str.length);
+            boxes.push({
+              x: tx + fracStart * itemW - 2,
+              y: ty - fontH * 0.25,
+              width: Math.max(10, fracLen * itemW + 4),
+              height: fontH * 1.3,
+            });
+            idx = lower.indexOf(term, idx + term.length);
+          }
+        }
+
+        for (const regex of piiPatterns) {
+          regex.lastIndex = 0;
+          let m;
+          while ((m = regex.exec(str)) !== null) {
+            const fracStart = m.index / Math.max(1, str.length);
+            const fracLen = m[0].length / Math.max(1, str.length);
+            boxes.push({
+              x: tx + fracStart * itemW - 2,
+              y: ty - fontH * 0.25,
+              width: Math.max(12, fracLen * itemW + 4),
+              height: fontH * 1.3,
+            });
+          }
+        }
+
+        for (const b of boxes) {
+          pdfLibPage.drawRectangle({
+            x: b.x,
+            y: b.y,
+            width: b.width,
+            height: b.height,
+            color: rgb(0, 0, 0),
+          });
+          redactedCount++;
+          affectedPageIndices.add(i - 1);
+        }
+      }
+    }
+    await destroyPdfJsDoc(jsDoc);
+  }
+
+  // Step 2: Apply user-drawn manual blackout boxes
+  for (const [pageKey, rects] of Object.entries(rectsByPage)) {
+    const pageIdx = parseInt(pageKey, 10) - 1;
+    const page = pages[pageIdx];
+    if (!page || !Array.isArray(rects)) continue;
+    const { width, height } = page.getSize();
+
+    for (const r of rects) {
+      const rx = width * r.xPct;
+      const rw = Math.max(6, width * r.wPct);
+      const rh = Math.max(6, height * r.hPct);
+      const ry = Math.max(0, height - height * r.yPct - rh);
+
+      page.drawRectangle({
+        x: rx,
+        y: ry,
+        width: rw,
+        height: rh,
+        color: rgb(0, 0, 0),
+      });
+      redactedCount++;
+      affectedPageIndices.add(pageIdx);
+    }
+  }
+
+  if (redactedCount === 0) {
+    throw new Error('No redaction areas or matching sensitive terms were found.');
+  }
+
+  let outputBytes = await pdfDoc.save({ useObjectStreams: true });
+
+  // Step 3: True Irreversible Redaction — flatten redacted pages so underlying text stream is destroyed
+  if (flattenRaster) {
+    if (onProgress) onProgress({ status: 'Flattening redacted pages to destroy hidden text stream...', progress: 70 });
+    const burnedTask = pdfjsLib.getDocument({ data: outputBytes });
+    const burnedJsDoc = await burnedTask.promise;
+    const flatDoc = await PDFDocument.create();
+    flatDoc.setProducer('MyPDF Studio (Redacted & Flattened)');
+
+    const origReloaded = await PDFDocument.load(outputBytes, { ignoreEncryption: true });
+
+    for (let i = 0; i < burnedJsDoc.numPages; i++) {
+      if (affectedPageIndices.has(i)) {
+        const jsPage = await burnedJsDoc.getPage(i + 1);
+        const viewport = jsPage.getViewport({ scale: 2.2 });
+        const origVp = jsPage.getViewport({ scale: 1.0 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await jsPage.render({ canvasContext: ctx, viewport }).promise;
+
+        const img = await flatDoc.embedJpg(dataUrlToUint8Array(canvas.toDataURL('image/jpeg', 0.92)));
+        const newPage = flatDoc.addPage([origVp.width, origVp.height]);
+        newPage.drawImage(img, { x: 0, y: 0, width: origVp.width, height: origVp.height });
+      } else {
+        const [copied] = await flatDoc.copyPages(origReloaded, [i]);
+        flatDoc.addPage(copied);
+      }
+    }
+    await destroyPdfJsDoc(burnedJsDoc);
+    outputBytes = await flatDoc.save({ useObjectStreams: true });
+  }
+
+  return {
+    blob: new Blob([outputBytes], { type: 'application/pdf' }),
+    redactedCount,
+  };
+}
+
+/**
+ * Compare two PDF documents across all pages (text diffs + metadata summary).
+ */
+export async function clientComparePdfSummary(fileA, fileB) {
+  const [extA, extB] = await Promise.all([
+    clientExtractPdfText(fileA),
+    clientExtractPdfText(fileB),
+  ]);
+
+  const maxPages = Math.max(extA.totalPages, extB.totalPages);
+  const pageDiffs = [];
+
+  for (let i = 0; i < maxPages; i++) {
+    const textA = extA.pages[i]?.text || '';
+    const textB = extB.pages[i]?.text || '';
+    const linesA = textA.split(/(?<=[.!?])\s+|\n/).map((s) => s.trim()).filter(Boolean);
+    const linesB = textB.split(/(?<=[.!?])\s+|\n/).map((s) => s.trim()).filter(Boolean);
+
+    const setA = new Set(linesA);
+    const setB = new Set(linesB);
+    const removed = linesA.filter((l) => !setB.has(l));
+    const added = linesB.filter((l) => !setA.has(l));
+
+    let status = 'identical';
+    if (!extA.pages[i]) status = 'added_page';
+    else if (!extB.pages[i]) status = 'removed_page';
+    else if (textA !== textB) status = 'modified';
+
+    pageDiffs.push({
+      pageNumber: i + 1,
+      status,
+      removed,
+      added,
+      hasTextChange: textA !== textB,
+    });
+  }
+
+  return {
+    totalPagesA: extA.totalPages,
+    totalPagesB: extB.totalPages,
+    maxPages,
+    pageDiffs,
+    changedPageCount: pageDiffs.filter((d) => d.status !== 'identical').length,
+  };
+}
+
+/**
+ * Render paired pages A & B plus a pixel-level visual diff overlay image.
+ */
+export async function clientRenderComparePage(fileA, fileB, pageNum) {
+  const [bufA, bufB] = await Promise.all([fileA.arrayBuffer(), fileB.arrayBuffer()]);
+  const [docA, docB] = await Promise.all([
+    pdfjsLib.getDocument({ data: new Uint8Array(bufA) }).promise,
+    pdfjsLib.getDocument({ data: new Uint8Array(bufB) }).promise,
+  ]);
+
+  const renderCanvas = async (doc, pNum) => {
+    if (pNum > doc.numPages) return null;
+    const page = await doc.getPage(pNum);
+    const viewport = page.getViewport({ scale: 1.4 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return canvas;
+  };
+
+  const [cA, cB] = await Promise.all([renderCanvas(docA, pageNum), renderCanvas(docB, pageNum)]);
+  await Promise.all([destroyPdfJsDoc(docA), destroyPdfJsDoc(docB)]);
+
+  const w = Math.max(cA?.width || 1, cB?.width || 1);
+  const h = Math.max(cA?.height || 1, cB?.height || 1);
+
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = w;
+  diffCanvas.height = h;
+  const dCtx = diffCanvas.getContext('2d');
+
+  const dataA = cA ? cA.getContext('2d').getImageData(0, 0, cA.width, cA.height).data : null;
+  const dataB = cB ? cB.getContext('2d').getImageData(0, 0, cB.width, cB.height).data : null;
+  const outImg = dCtx.createImageData(w, h);
+  const out = outImg.data;
+
+  let diffPixels = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const oi = (y * w + x) * 4;
+      const inA = cA && x < cA.width && y < cA.height;
+      const inB = cB && x < cB.width && y < cB.height;
+      const ia = inA ? (y * cA.width + x) * 4 : -1;
+      const ib = inB ? (y * cB.width + x) * 4 : -1;
+
+      const rA = inA ? dataA[ia] : 255;
+      const gA = inA ? dataA[ia + 1] : 255;
+      const bA = inA ? dataA[ia + 2] : 255;
+
+      const rB = inB ? dataB[ib] : 255;
+      const gB = inB ? dataB[ib + 1] : 255;
+      const bB = inB ? dataB[ib + 2] : 255;
+
+      const dist = Math.abs(rA - rB) + Math.abs(gA - gB) + Math.abs(bA - bB);
+      if (dist > 60) {
+        // Highlight pixel delta in high-contrast crimson
+        out[oi] = 239;
+        out[oi + 1] = 35;
+        out[oi + 2] = 60;
+        out[oi + 3] = 255;
+        diffPixels++;
+      } else {
+        // Dimmed grayscale context
+        const gray = Math.round(0.3 * rB + 0.59 * gB + 0.11 * bB);
+        const faded = Math.min(255, Math.round(gray * 0.4 + 150));
+        out[oi] = faded;
+        out[oi + 1] = faded;
+        out[oi + 2] = faded;
+        out[oi + 3] = 255;
+      }
+    }
+  }
+  dCtx.putImageData(outImg, 0, 0);
+
+  return {
+    imgA: cA ? cA.toDataURL('image/png') : null,
+    imgB: cB ? cB.toDataURL('image/png') : null,
+    diffOverlayUrl: diffCanvas.toDataURL('image/png'),
+    changePct: ((diffPixels / Math.max(1, w * h)) * 100).toFixed(2),
+  };
+}
+
+/**
+ * Convert HTML file or raw HTML markup string safely to a styled paginated PDF in browser RAM.
+ */
+export async function clientHtmlToPdf(fileOrHtml) {
+  const rawHtml = typeof fileOrHtml === 'string' ? fileOrHtml : await fileOrHtml.text();
+  const parser = new DOMParser();
+  const htmlDoc = parser.parseFromString(rawHtml, 'text/html');
+
+  // Remove script/style noise before text layout
+  htmlDoc.querySelectorAll('script, style, noscript, svg').forEach((el) => el.remove());
+
+  const mdLines = [];
+  const walkNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const txt = node.textContent?.replace(/\s+/g, ' ');
+      if (txt && txt.trim()) mdLines.push(txt.trim());
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+    const tag = node.tagName.toLowerCase();
+    const text = (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!text && tag !== 'hr') return;
+
+    if (tag === 'h1') mdLines.push(`# ${text}`, '');
+    else if (tag === 'h2') mdLines.push(`## ${text}`, '');
+    else if (tag === 'h3' || tag === 'h4') mdLines.push(`### ${text}`, '');
+    else if (tag === 'blockquote') mdLines.push(`> ${text}`, '');
+    else if (tag === 'hr') mdLines.push('---', '');
+    else if (tag === 'li') mdLines.push(`- ${text}`);
+    else if (tag === 'pre') {
+      mdLines.push('```', ...(node.textContent || '').split('\n'), '```', '');
+    } else if (tag === 'tr') {
+      const cells = Array.from(node.querySelectorAll('th, td')).map((c) => c.textContent.trim());
+      if (cells.length > 0) mdLines.push(`- ${cells.join(' | ')}`);
+    } else if (['p', 'div', 'section', 'article', 'header', 'footer'].includes(tag)) {
+      const hasBlockChildren = Array.from(node.children).some((c) =>
+        ['h1', 'h2', 'h3', 'h4', 'p', 'div', 'ul', 'ol', 'pre', 'blockquote', 'table'].includes(c.tagName.toLowerCase())
+      );
+      if (hasBlockChildren) {
+        Array.from(node.childNodes).forEach(walkNode);
+      } else {
+        mdLines.push(text, '');
+      }
+    } else {
+      Array.from(node.childNodes).forEach(walkNode);
+    }
+  };
+
+  if (htmlDoc.body) {
+    Array.from(htmlDoc.body.childNodes).forEach(walkNode);
+  }
+  const markdownText = mdLines.join('\n') || rawHtml.replace(/<[^>]+>/g, ' ').trim();
+  const virtualMdFile = { text: async () => markdownText };
+  return clientMarkdownToPdf(virtualMdFile);
+}
+
+/**
+ * Convert PDF to structured Markdown (.md) using font-size & coordinate heuristics.
+ */
+export async function clientPdfToMarkdown(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+  const pdf = await loadingTask.promise;
+  const numPages = pdf.numPages;
+
+  // Estimate body font size across first up to 5 pages
+  const fontSizes = [];
+  const samplePages = Math.min(numPages, 5);
+  for (let p = 1; p <= samplePages; p++) {
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    for (const item of tc.items) {
+      if (item.str?.trim()) {
+        const fs = Math.hypot(item.transform[0], item.transform[1]);
+        if (fs > 4) fontSizes.push(fs);
+      }
+    }
+  }
+  fontSizes.sort((a, b) => a - b);
+  const bodySize = fontSizes.length > 0 ? fontSizes[Math.floor(fontSizes.length * 0.5)] : 11;
+
+  const mdSections = [];
+  for (let p = 1; p <= numPages; p++) {
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+
+    // Group items into visual rows by Y coordinate
+    const rowMap = new Map();
+    for (const item of tc.items) {
+      if (!item.str) continue;
+      const yKey = Math.round(item.transform[5] / 3) * 3;
+      const fs = Math.hypot(item.transform[0], item.transform[1]) || bodySize;
+      if (!rowMap.has(yKey)) rowMap.set(yKey, []);
+      rowMap.get(yKey).push({ x: item.transform[4], str: item.str, fs });
+    }
+
+    const sortedYs = Array.from(rowMap.keys()).sort((a, b) => b - a);
+    const pageLines = [];
+
+    for (const y of sortedYs) {
+      const rowItems = rowMap.get(y).sort((a, b) => a.x - b.x);
+      const lineText = rowItems.map((i) => i.str).join(' ').replace(/\s+/g, ' ').trim();
+      if (!lineText) continue;
+
+      const avgFs = rowItems.reduce((acc, i) => acc + i.fs, 0) / rowItems.length;
+      if (avgFs >= bodySize * 1.55) {
+        pageLines.push(`# ${lineText}`);
+      } else if (avgFs >= bodySize * 1.25) {
+        pageLines.push(`## ${lineText}`);
+      } else if (/^[•▪◦*-]\s*/.test(lineText)) {
+        pageLines.push(`- ${lineText.replace(/^[•▪◦*-]\s*/, '')}`);
+      } else {
+        pageLines.push(lineText);
+      }
+    }
+
+    if (pageLines.length > 0) {
+      mdSections.push(`<!-- Page ${p} -->\n` + pageLines.join('\n\n'));
+    }
+  }
+  await destroyPdfJsDoc(pdf);
+
+  return {
+    totalPages: numPages,
+    markdown: mdSections.join('\n\n---\n\n') || '# Empty PDF Document\n\nNo selectable text found. Use **OCR Studio** for scanned PDFs.',
+  };
+}
+
+/**
+ * Extract tabular data from PDF coordinates into RFC-4180 CSV format in browser RAM.
+ */
+export async function clientPdfToCsv(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+  const pdf = await loadingTask.promise;
+  const csvRows = [];
+
+  const escapeCsv = (val) => {
+    const s = String(val ?? '').trim();
+    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+    return s;
+  };
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    const rowMap = new Map();
+
+    for (const item of tc.items) {
+      if (!item.str || !item.str.trim()) continue;
+      const yKey = Math.round(item.transform[5] / 4) * 4;
+      if (!rowMap.has(yKey)) rowMap.set(yKey, []);
+      rowMap.get(yKey).push({ x: item.transform[4], str: item.str.trim() });
+    }
+
+    const sortedYs = Array.from(rowMap.keys()).sort((a, b) => b - a);
+    for (const y of sortedYs) {
+      const cells = rowMap.get(y).sort((a, b) => a.x - b.x);
+      // Merge horizontally adjacent text tokens (< 14pt gap) into single cell, split wider gaps into columns
+      const mergedCols = [];
+      let curText = '';
+      let prevEndX = -Infinity;
+
+      for (const cell of cells) {
+        if (curText && cell.x - prevEndX > 18) {
+          mergedCols.push(curText);
+          curText = cell.str;
+        } else {
+          curText = curText ? `${curText} ${cell.str}` : cell.str;
+        }
+        prevEndX = cell.x + cell.str.length * 4.5;
+      }
+      if (curText) mergedCols.push(curText);
+
+      if (mergedCols.length > 0) {
+        csvRows.push(mergedCols.map(escapeCsv).join(','));
+      }
+    }
+  }
+  await destroyPdfJsDoc(pdf);
+
+  return {
+    totalPages: pdf.numPages,
+    rowCount: csvRows.length,
+    csvText: csvRows.join('\n'),
+  };
+}
+
+/**
+ * Convert PDF to Archival PDF/A-style clean long-term preservation format
+ * (strips embedded scripts, OpenAction triggers, and normalizes metadata).
+ */
+export async function clientPdfToPdfA(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+
+  // Strip potentially non-compliant dynamic JavaScript / OpenAction triggers
+  try {
+    const catalog = pdfDoc.catalog;
+    for (const keyName of ['OpenAction', 'AA', 'JavaScript']) {
+      const key = PDFName.of(keyName);
+      if (catalog.has(key)) catalog.delete(key);
+    }
+    const namesKey = PDFName.of('Names');
+    if (catalog.has(namesKey)) {
+      const namesDict = catalog.lookup(namesKey);
+      if (namesDict && typeof namesDict.delete === 'function') {
+        namesDict.delete(PDFName.of('JavaScript'));
+      }
+    }
+  } catch {}
+
+  pdfDoc.setProducer('MyPDF Studio (Archival PDF/A Clean Output)');
+  const prevSubject = pdfDoc.getSubject();
+  pdfDoc.setSubject(prevSubject ? `${prevSubject} [Archival PDF/A Standardized]` : 'Archival PDF/A Standardized');
+  pdfDoc.setModificationDate(new Date());
+
+  // Classic uncompressed xref structure maximizes compatibility across archival viewers
+  const bytes = await pdfDoc.save({ useObjectStreams: false });
+  return new Blob([bytes], { type: 'application/pdf' });
 }
 

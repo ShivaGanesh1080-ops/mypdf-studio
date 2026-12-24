@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   Sparkles, MessageSquare, Table, FileText, Send, 
-  Upload, Loader2, AlertCircle, Copy, CheckCircle, Bot, User, Key, Download, ShieldCheck
+  Upload, Loader2, AlertCircle, Copy, Bot, User, Key, Download, ShieldCheck, Languages
 } from 'lucide-react';
 import { clientExtractPdfText } from '../services/clientPdfService';
 
@@ -55,6 +55,10 @@ export default function AiAssistant({ apiKey, onOpenKeyModal }) {
   const [tableData, setTableData] = useState('');
   const [copied, setCopied] = useState(false);
 
+  // Translate State (iLovePDF PDF Intelligence parity)
+  const [targetLang, setTargetLang] = useState('Hindi');
+  const [translatedText, setTranslatedText] = useState('');
+
   const getDocText = async (targetFile) => {
     if (cachedText) return cachedText;
     const extracted = await clientExtractPdfText(targetFile);
@@ -69,6 +73,7 @@ export default function AiAssistant({ apiKey, onOpenKeyModal }) {
       setErrorMsg('');
       setSummaryData(null);
       setTableData('');
+      setTranslatedText('');
       setChatMessages([]);
       setCachedText('');
     }
@@ -189,6 +194,42 @@ ${docText.substring(0, 45000)}`;
     }
   };
 
+  const handleTranslateDocument = async () => {
+    if (!file) {
+      setErrorMsg('Please select a PDF document.');
+      return;
+    }
+
+    if (!apiKey) {
+      setErrorMsg('Please enter your free Google Gemini API key to enable document translation.');
+      if (onOpenKeyModal) onOpenKeyModal();
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg('');
+
+    try {
+      const docText = await getDocText(file);
+      const prompt = `Translate the following PDF document faithfully into ${targetLang}.
+Preserve headings, bullet points, technical meaning, and formatting cleanly.
+
+Document Text:
+${docText.substring(0, 45000)}`;
+
+      const translated = await callDirectGemini(
+        apiKey,
+        prompt,
+        `You are an expert technical and academic document translator fluent in English and ${targetLang}.`
+      );
+      setTranslatedText(translated);
+    } catch (err) {
+      setErrorMsg(err.message || 'Error translating document.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const copyMarkdown = (content) => {
     navigator.clipboard.writeText(content);
     setCopied(true);
@@ -301,6 +342,18 @@ ${docText.substring(0, 45000)}`;
           >
             <Table className="w-4 h-4" />
             <span>Table & Data Extractor</span>
+          </button>
+
+          <button
+            onClick={() => setActiveSubTab('translate')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeSubTab === 'translate'
+                ? 'bg-purple-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Languages className="w-4 h-4" />
+            <span>Translate PDF</span>
           </button>
         </div>
 
@@ -500,6 +553,73 @@ ${docText.substring(0, 45000)}`;
                 </div>
                 <div className="prose prose-xs max-w-none text-slate-800 dark:text-slate-200 text-xs leading-relaxed whitespace-pre-line font-mono bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto">
                   {tableData}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Subtab 4: Translate PDF */}
+        {activeSubTab === 'translate' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Target Language
+                </label>
+                <select
+                  value={targetLang}
+                  onChange={(e) => setTargetLang(e.target.value)}
+                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                >
+                  <option value="Hindi">Hindi</option>
+                  <option value="Telugu">Telugu</option>
+                  <option value="Tamil">Tamil</option>
+                  <option value="Spanish">Spanish</option>
+                  <option value="French">French</option>
+                  <option value="German">German</option>
+                  <option value="Japanese">Japanese</option>
+                  <option value="Chinese (Simplified)">Chinese (Simplified)</option>
+                  <option value="Arabic">Arabic</option>
+                  <option value="Portuguese">Portuguese</option>
+                  <option value="English">English</option>
+                </select>
+              </div>
+              <button
+                onClick={handleTranslateDocument}
+                disabled={loading || !file}
+                className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-sm disabled:opacity-50 cursor-pointer flex items-center gap-2"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Languages className="w-4 h-4" />}
+                <span>{loading ? 'Translating...' : `Translate to ${targetLang}`}</span>
+              </button>
+            </div>
+
+            {translatedText && (
+              <div className="p-6 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 animate-fade-in-up">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200 dark:border-slate-800">
+                  <span className="text-xs font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider">
+                    Translated Document ({targetLang})
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => copyMarkdown(translatedText)}
+                      className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{copied ? 'Copied!' : 'Copy'}</span>
+                    </button>
+                    <button
+                      onClick={() => downloadTextFile(translatedText, `${file.name.replace('.pdf', '')}_${targetLang}.md`)}
+                      className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download .MD</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="prose prose-xs max-w-none text-slate-800 dark:text-slate-200 text-xs leading-relaxed whitespace-pre-line font-sans">
+                  {translatedText}
                 </div>
               </div>
             )}

@@ -1,236 +1,60 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Search, Command, X, ArrowRight, CornerDownLeft,
+  Search, X, CornerDownLeft,
   Combine, Scissors, Minimize2, RotateCw, Trash2,
   Stamp, Lock, Unlock, Hash, ShieldCheck, SunMedium,
-  FileText, LayoutGrid, FilePlus2, ScanText, Sparkles, Layers
+  FileText, LayoutGrid, FilePlus2, ScanText, Sparkles, Layers,
+  PenTool, PenLine, Crop, ShieldAlert, GitCompare, Wrench,
+  Globe, Archive, Sheet, FileCode
 } from 'lucide-react';
+
+const ACTIONS = [
+  // Core Organize / Optimize / Edit / Security Tools
+  { id: 'tool-merge', tab: 'core', toolId: 'merge', title: 'Merge PDFs', desc: 'Combine multiple PDF files into one ordered document', category: 'Organize', icon: Combine, color: 'text-red-500 bg-red-500/10', badge: 'Local' },
+  { id: 'tool-split', tab: 'core', toolId: 'split', title: 'Split & Extract Pages', desc: 'Extract ranges into 1 PDF, individual PDFs ZIP, or split every N pages', category: 'Organize', icon: Scissors, color: 'text-orange-500 bg-orange-500/10', badge: 'Local' },
+  { id: 'tool-rotate', tab: 'core', toolId: 'rotate', title: 'Rotate PDF', desc: 'Rotate pages 90°, 180°, or 270° clockwise', category: 'Organize', icon: RotateCw, color: 'text-blue-500 bg-blue-500/10', badge: 'Local' },
+  { id: 'tool-delete', tab: 'core', toolId: 'delete', title: 'Remove / Delete Pages', desc: 'Remove unwanted pages from a document', category: 'Organize', icon: Trash2, color: 'text-rose-500 bg-rose-500/10', badge: 'Local' },
+  { id: 'tool-compress', tab: 'core', toolId: 'compress', title: 'Compress PDF', desc: 'Extreme, Balanced, or Lossless PDF compression in RAM', category: 'Optimize', icon: Minimize2, color: 'text-emerald-500 bg-emerald-500/10', badge: 'Local' },
+  { id: 'tool-repair', tab: 'core', toolId: 'repair', title: 'Repair PDF', desc: 'Rebuild broken xref tables & rescue damaged PDFs', category: 'Optimize', icon: Wrench, color: 'text-sky-500 bg-sky-500/10', badge: 'New • Local' },
+  { id: 'tool-grayscale', tab: 'core', toolId: 'grayscale', title: 'Grayscale / Ink Saver', desc: 'Convert color pages to monochrome for ink savings', category: 'Optimize', icon: SunMedium, color: 'text-amber-500 bg-amber-500/10', badge: 'Local' },
+  { id: 'tool-sign', tab: 'core', toolId: 'sign', title: 'Sign PDF', desc: 'Draw, type, or upload an electronic signature & date stamp', category: 'Edit & Sign', icon: PenTool, color: 'text-red-600 bg-red-600/10', badge: 'New • Local' },
+  { id: 'tool-edit', tab: 'core', toolId: 'edit', title: 'Edit & Annotate PDF', desc: 'Add text notes, highlights, stamp badges, and freehand ink', category: 'Edit & Sign', icon: PenLine, color: 'text-violet-500 bg-violet-500/10', badge: 'New • Local' },
+  { id: 'tool-crop', tab: 'core', toolId: 'crop', title: 'Crop PDF', desc: 'Drag crop selection box or trim vector page margins', category: 'Edit & Sign', icon: Crop, color: 'text-lime-600 bg-lime-500/10', badge: 'New • Local' },
+  { id: 'tool-pagenumber', tab: 'core', toolId: 'pagenumber', title: 'Add Page Numbers / Bates Stamp', desc: 'Stamp dynamic page numbering (Page X of Y, X/Y)', category: 'Edit & Sign', icon: Hash, color: 'text-indigo-500 bg-indigo-500/10', badge: 'Local' },
+  { id: 'tool-watermark', tab: 'core', toolId: 'watermark', title: 'Add Watermark', desc: 'Stamp text watermarks across pages with color & opacity', category: 'Edit & Sign', icon: Stamp, color: 'text-purple-500 bg-purple-500/10', badge: 'Local' },
+  { id: 'tool-redact', tab: 'core', toolId: 'redact', title: 'Redact PDF (Permanent)', desc: 'Black out PII, search terms, or drawn boxes irreversibly', category: 'Security', icon: ShieldAlert, color: 'text-rose-600 bg-rose-600/10', badge: 'New • Local' },
+  { id: 'tool-compare', tab: 'core', toolId: 'compare', title: 'Compare PDFs', desc: 'Side-by-side pixel overlay & text diff comparison', category: 'Security', icon: GitCompare, color: 'text-fuchsia-500 bg-fuchsia-500/10', badge: 'New • Local' },
+  { id: 'tool-protect', tab: 'core', toolId: 'protect', title: 'Protect PDF (AES-256)', desc: 'Encrypt PDFs with AES-256 password security locally', category: 'Security', icon: Lock, color: 'text-yellow-500 bg-yellow-500/10', badge: 'Local' },
+  { id: 'tool-unlock', tab: 'core', toolId: 'unlock', title: 'Unlock PDF', desc: 'Remove password restrictions directly in browser RAM', category: 'Security', icon: Unlock, color: 'text-teal-500 bg-teal-500/10', badge: 'Local' },
+  { id: 'tool-sanitize', tab: 'core', toolId: 'sanitize', title: 'Sanitize & Strip Metadata', desc: 'Remove hidden authors, edit histories, and XMP streams', category: 'Security', icon: ShieldCheck, color: 'text-cyan-500 bg-cyan-500/10', badge: 'Local' },
+  { id: 'tool-metadata', tab: 'core', toolId: 'metadata', title: 'Inspect Metadata', desc: 'View title, author, producer, timestamps, and metrics', category: 'Security', icon: FileText, color: 'text-slate-500 bg-slate-500/10', badge: 'Local' },
+
+  // Visual Studio
+  { id: 'nav-visual', tab: 'visual', title: 'Visual Page Studio', desc: 'Interactive grid to reorder, rotate, duplicate & delete pages', category: 'Workstation', icon: LayoutGrid, color: 'text-red-500 bg-red-500/10', badge: 'Interactive' },
+
+  // Create & Convert
+  { id: 'nav-converter-img', tab: 'converter', converterType: 'img2pdf', title: 'Images / JPG to PDF', desc: 'Convert PNG, JPG, WebP images into a clean PDF document', category: 'Convert to PDF', icon: FilePlus2, color: 'text-blue-500 bg-blue-500/10', badge: 'Local' },
+  { id: 'nav-converter-html', tab: 'converter', converterType: 'html2pdf', title: 'HTML / Webpage to PDF', desc: 'Convert HTML files or pasted HTML markup into clean PDFs', category: 'Convert to PDF', icon: Globe, color: 'text-orange-500 bg-orange-500/10', badge: 'New • Local' },
+  { id: 'nav-converter-md', tab: 'converter', converterType: 'md2pdf', title: 'Markdown to PDF', desc: 'Transform markdown files with headings, code blocks & lists', category: 'Convert to PDF', icon: Layers, color: 'text-purple-500 bg-purple-500/10', badge: 'Local' },
+  { id: 'nav-converter-txt', tab: 'converter', converterType: 'txt2pdf', title: 'Text / Code to PDF', desc: 'Generate paginated PDFs with Unicode safety & wrapping', category: 'Convert to PDF', icon: FileText, color: 'text-emerald-500 bg-emerald-500/10', badge: 'Local' },
+  { id: 'nav-converter-csv', tab: 'converter', converterType: 'csv2pdf', title: 'CSV / Spreadsheet to PDF', desc: 'Render CSV spreadsheets into styled landscape/portrait tables', category: 'Convert to PDF', icon: Sheet, color: 'text-teal-500 bg-teal-500/10', badge: 'Local' },
+  { id: 'nav-converter-pdf2img', tab: 'converter', converterType: 'pdf2img', title: 'PDF to Images (PNG/JPG)', desc: 'Render every PDF page into high-DPI images in a ZIP', category: 'Convert from PDF', icon: LayoutGrid, color: 'text-indigo-500 bg-indigo-500/10', badge: 'Local' },
+  { id: 'nav-converter-pdf2md', tab: 'converter', converterType: 'pdf2md', title: 'PDF to Markdown (.md)', desc: 'Convert PDF headings, lists & text into clean Markdown', category: 'Convert from PDF', icon: FileCode, color: 'text-purple-600 bg-purple-500/10', badge: 'New • Local' },
+  { id: 'nav-converter-pdf2csv', tab: 'converter', converterType: 'pdf2csv', title: 'PDF Tables to CSV', desc: 'Extract structured table rows from PDFs into CSV spreadsheets', category: 'Convert from PDF', icon: Sheet, color: 'text-teal-600 bg-teal-500/10', badge: 'New • Local' },
+  { id: 'nav-converter-pdf2txt', tab: 'converter', converterType: 'pdf2txt', title: 'PDF to Clean Text', desc: 'Extract clean digital text directly inside browser RAM', category: 'Convert from PDF', icon: FileText, color: 'text-emerald-600 bg-emerald-500/10', badge: 'Local' },
+  { id: 'nav-converter-pdf2pdfa', tab: 'converter', converterType: 'pdf2pdfa', title: 'PDF to PDF/A (Archival)', desc: 'Strip scripts & standardize metadata for archival PDF/A output', category: 'Convert from PDF', icon: Archive, color: 'text-rose-600 bg-rose-500/10', badge: 'New • Local' },
+
+  // OCR & AI
+  { id: 'nav-ocr', tab: 'ocr', title: 'OCR Studio', desc: 'Optical character recognition for scanned image-only PDFs (WASM)', category: 'Text Extraction', icon: ScanText, color: 'text-amber-500 bg-amber-500/10', badge: 'CPU/WASM' },
+  { id: 'nav-ai', tab: 'ai', title: 'AI Document Assistant (Summarize, Chat, Translate)', desc: 'Ask questions, summarize, extract tables & translate PDFs', category: 'AI Engine', icon: Sparkles, color: 'text-pink-500 bg-pink-500/10', badge: 'Gemini AI' },
+];
 
 export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
-  const listRef = useRef(null);
 
-  const actions = [
-    // Core Tools
-    {
-      id: 'tool-merge',
-      tab: 'core',
-      toolId: 'merge',
-      title: 'Merge PDFs',
-      desc: 'Combine multiple PDF files into one ordered document',
-      category: 'Core Tools',
-      icon: Combine,
-      color: 'text-red-500 bg-red-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'tool-split',
-      tab: 'core',
-      toolId: 'split',
-      title: 'Split PDF',
-      desc: 'Extract specific pages or page ranges into a separate PDF',
-      category: 'Core Tools',
-      icon: Scissors,
-      color: 'text-orange-500 bg-orange-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'tool-compress',
-      tab: 'core',
-      toolId: 'compress',
-      title: 'Compress PDF',
-      desc: 'Stream-deflate object streams in browser RAM to reduce file size',
-      category: 'Core Tools',
-      icon: Minimize2,
-      color: 'text-emerald-500 bg-emerald-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'tool-rotate',
-      tab: 'core',
-      toolId: 'rotate',
-      title: 'Rotate PDF',
-      desc: 'Rotate pages 90°, 180°, or 270° clockwise',
-      category: 'Core Tools',
-      icon: RotateCw,
-      color: 'text-blue-500 bg-blue-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'tool-delete',
-      tab: 'core',
-      toolId: 'delete',
-      title: 'Delete Pages',
-      desc: 'Remove unwanted pages from a document',
-      category: 'Core Tools',
-      icon: Trash2,
-      color: 'text-rose-500 bg-rose-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'tool-watermark',
-      tab: 'core',
-      toolId: 'watermark',
-      title: 'Add Watermark',
-      desc: 'Stamp text watermarks across every page with custom opacity',
-      category: 'Core Tools',
-      icon: Stamp,
-      color: 'text-purple-500 bg-purple-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'tool-pagenumber',
-      tab: 'core',
-      toolId: 'pagenumber',
-      title: 'Add Page Numbers / Bates Stamp',
-      desc: 'Stamp dynamic page numbering (Page X of Y, X/Y) across all pages',
-      category: 'Core Tools',
-      icon: Hash,
-      color: 'text-indigo-500 bg-indigo-500/10',
-      badge: 'New • Local',
-    },
-    {
-      id: 'tool-sanitize',
-      tab: 'core',
-      toolId: 'sanitize',
-      title: 'Sanitize & Strip Metadata',
-      desc: 'Remove hidden authors, edit histories, and XMP streams for total privacy',
-      category: 'Core Tools',
-      icon: ShieldCheck,
-      color: 'text-cyan-500 bg-cyan-500/10',
-      badge: 'New • Local',
-    },
-    {
-      id: 'tool-grayscale',
-      tab: 'core',
-      toolId: 'grayscale',
-      title: 'Grayscale / Ink Saver',
-      desc: 'Convert color pages to monochrome for printer ink savings',
-      category: 'Core Tools',
-      icon: SunMedium,
-      color: 'text-amber-500 bg-amber-500/10',
-      badge: 'New • Local',
-    },
-    {
-      id: 'tool-metadata',
-      tab: 'core',
-      toolId: 'metadata',
-      title: 'Inspect Metadata',
-      desc: 'View title, author, producer, timestamps, and page metrics',
-      category: 'Core Tools',
-      icon: FileText,
-      color: 'text-slate-500 bg-slate-500/10',
-      badge: 'New • Local',
-    },
-    {
-      id: 'tool-protect',
-      tab: 'core',
-      toolId: 'protect',
-      title: 'Protect PDF (AES-256)',
-      desc: 'Lock documents with standard AES-256 client-side encryption',
-      category: 'Core Tools',
-      icon: Lock,
-      color: 'text-yellow-500 bg-yellow-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'tool-unlock',
-      tab: 'core',
-      toolId: 'unlock',
-      title: 'Unlock PDF',
-      desc: 'Remove password restrictions directly in browser RAM',
-      category: 'Core Tools',
-      icon: Unlock,
-      color: 'text-teal-500 bg-teal-500/10',
-      badge: 'Local',
-    },
-
-    // Visual Studio
-    {
-      id: 'nav-visual',
-      tab: 'visual',
-      title: 'Visual Page Studio',
-      desc: 'Interactive visual grid to drag, reorder, rotate, duplicate & delete pages',
-      category: 'Workstation',
-      icon: LayoutGrid,
-      color: 'text-red-500 bg-red-500/10',
-      badge: 'Interactive',
-    },
-
-    // Convert & Create
-    {
-      id: 'nav-converter-img',
-      tab: 'converter',
-      converterType: 'img2pdf',
-      title: 'Images to PDF',
-      desc: 'Convert PNG, JPG, WebP, SVG images into a unified PDF document',
-      category: 'Create & Convert',
-      icon: FilePlus2,
-      color: 'text-blue-500 bg-blue-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'nav-converter-txt',
-      tab: 'converter',
-      converterType: 'txt2pdf',
-      title: 'Text / Code to PDF',
-      desc: 'Generate clean paginated PDFs with automatic word-wrapping',
-      category: 'Create & Convert',
-      icon: FileText,
-      color: 'text-emerald-500 bg-emerald-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'nav-converter-md',
-      tab: 'converter',
-      converterType: 'md2pdf',
-      title: 'Markdown to PDF',
-      desc: 'Transform markdown files with headings, code blocks, lists into PDF',
-      category: 'Create & Convert',
-      icon: Layers,
-      color: 'text-purple-500 bg-purple-500/10',
-      badge: 'Local',
-    },
-    {
-      id: 'nav-converter-csv',
-      tab: 'converter',
-      converterType: 'csv2pdf',
-      title: 'CSV / Excel to PDF',
-      desc: 'Render data spreadsheets into beautifully styled landscape/portrait tables',
-      category: 'Create & Convert',
-      icon: FilePlus2,
-      color: 'text-teal-500 bg-teal-500/10',
-      badge: 'Local',
-    },
-
-    // OCR Studio
-    {
-      id: 'nav-ocr',
-      tab: 'ocr',
-      title: 'OCR Studio',
-      desc: 'Optical character recognition for scanned image-only PDFs (WASM)',
-      category: 'Text Extraction',
-      icon: ScanText,
-      color: 'text-amber-500 bg-amber-500/10',
-      badge: 'CPU/WASM',
-    },
-
-    // AI Assistant
-    {
-      id: 'nav-ai',
-      tab: 'ai',
-      title: 'AI Document Assistant',
-      desc: 'Ask questions, summarize long documents, and extract tables with Gemini AI',
-      category: 'AI Engine',
-      icon: Sparkles,
-      color: 'text-pink-500 bg-pink-500/10',
-      badge: 'Gemini AI',
-    },
-  ];
-
-  const filteredActions = actions.filter((act) => {
+  const filteredActions = ACTIONS.filter((act) => {
     const q = query.toLowerCase().trim();
     if (!q) return true;
     return (
@@ -248,11 +72,11 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
+  const handleSelect = (action) => {
+    onSelectAction(action);
+    onClose();
+  };
 
-  // Keyboard navigation
   useEffect(() => {
     if (!isOpen) return;
 
@@ -266,7 +90,8 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         if (filteredActions[selectedIndex]) {
-          handleSelect(filteredActions[selectedIndex]);
+          onSelectAction(filteredActions[selectedIndex]);
+          onClose();
         }
       } else if (e.key === 'Escape') {
         e.preventDefault();
@@ -276,12 +101,7 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, selectedIndex, filteredActions]);
-
-  const handleSelect = (action) => {
-    onSelectAction(action);
-    onClose();
-  };
+  }, [isOpen, selectedIndex, filteredActions, onSelectAction, onClose]);
 
   if (!isOpen) return null;
 
@@ -291,24 +111,29 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col max-h-[80vh] animate-scale-up"
+        className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Search Input Bar */}
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-white/10">
           <Search className="w-5 h-5 text-slate-400 dark:text-slate-500 shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Type a tool name or action (e.g. merge, split, page number, sanitize)..."
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
+            placeholder="Search any tool (e.g. sign, redact, crop, compare, repair, html, markdown)..."
             className="flex-1 bg-transparent text-sm sm:text-base text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden"
           />
           {query && (
             <button
-              onClick={() => setQuery('')}
-              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+              onClick={() => {
+                setQuery('');
+                setSelectedIndex(0);
+              }}
+              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -318,13 +143,12 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
           </kbd>
         </div>
 
-        {/* Results List */}
-        <div ref={listRef} className="flex-1 overflow-y-auto p-2 space-y-1">
+        <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {filteredActions.length === 0 ? (
             <div className="py-12 text-center">
               <Search className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
               <p className="text-sm font-medium text-slate-600 dark:text-slate-300">No matching tools found</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Try searching for merge, protect, numbers, or ocr</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Try sign, redact, crop, repair, compare, html, or merge</p>
             </div>
           ) : (
             filteredActions.map((item, idx) => {
@@ -348,7 +172,7 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-xs sm:text-sm truncate">{item.title}</span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
                           {item.category}
                         </span>
                       </div>
@@ -360,9 +184,7 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200/60 dark:border-white/10">
                       {item.badge}
                     </span>
-                    {isSelected && (
-                      <CornerDownLeft className="w-3.5 h-3.5 text-red-500 animate-pulse" />
-                    )}
+                    {isSelected && <CornerDownLeft className="w-3.5 h-3.5 text-red-500 animate-pulse" />}
                   </div>
                 </div>
               );
@@ -370,7 +192,6 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
           )}
         </div>
 
-        {/* Footer shortcuts */}
         <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
@@ -384,7 +205,7 @@ export default function CommandPalette({ isOpen, onClose, onSelectAction }) {
             </span>
           </div>
           <span className="font-medium text-slate-500 dark:text-slate-400">
-            MyPDF Studio Fast Action Palette
+            MyPDF Studio — {ACTIONS.length} Tools Ready
           </span>
         </div>
       </div>

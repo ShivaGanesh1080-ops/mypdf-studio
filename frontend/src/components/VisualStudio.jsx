@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Upload, RotateCw, RotateCcw, Trash2, ArrowLeft, ArrowRight, 
   Copy, Download, Loader2, CheckCircle, RefreshCw, EyeOff, Eye, LayoutGrid, CheckSquare, FileText
@@ -7,7 +7,7 @@ import { PDFDocument } from 'pdf-lib';
 import { clientApplyVisualEdits, clientGenerateThumbnails } from '../services/clientPdfService';
 import PdfPreview from './PdfPreview';
 
-export default function VisualStudio() {
+export default function VisualStudio({ incomingFile, onConsumeIncomingFile }) {
   const [file, setFile] = useState(null);
   const [loadingPreviews, setLoadingPreviews] = useState(false);
   const [pages, setPages] = useState([]);
@@ -20,17 +20,16 @@ export default function VisualStudio() {
   const [initialPages, setInitialPages] = useState([]);
 
   // Invalidate any active export link so users never download a stale document
-  const invalidateExport = () => {
+  const invalidateExport = useCallback(() => {
     setShowPreview(false);
-    if (resultUrl) {
-      window.URL.revokeObjectURL(resultUrl);
-      setResultUrl(null);
-    }
-  };
+    setResultUrl((prev) => {
+      if (prev) window.URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, []);
 
-  const handleFileUpload = async (e) => {
-    if (!e.target.files || !e.target.files[0]) return;
-    const selected = e.target.files[0];
+  const loadSelectedPdf = useCallback(async (selected) => {
+    if (!selected) return;
     setFile(selected);
     setLoadingPreviews(true);
     setErrorMsg('');
@@ -70,6 +69,18 @@ export default function VisualStudio() {
     } finally {
       setLoadingPreviews(false);
     }
+  }, [invalidateExport]);
+
+  useEffect(() => {
+    if (incomingFile) {
+      loadSelectedPdf(incomingFile);
+      if (onConsumeIncomingFile) onConsumeIncomingFile();
+    }
+  }, [incomingFile, loadSelectedPdf, onConsumeIncomingFile]);
+
+  const handleFileUpload = async (e) => {
+    if (!e.target.files || !e.target.files[0]) return;
+    await loadSelectedPdf(e.target.files[0]);
   };
 
   const handleRotate = (index, delta) => {

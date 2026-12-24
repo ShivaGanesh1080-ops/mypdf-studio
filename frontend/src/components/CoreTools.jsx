@@ -1,17 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Combine, Scissors, RotateCw, Trash2, Minimize2, 
-  Stamp, Lock, Unlock, Upload, Download, CheckCircle, 
-  AlertCircle, Loader2, ArrowRight, Hash, ShieldCheck, 
-  SunMedium, FileText, X, Copy, Check, FileCheck, Layers, Eye, EyeOff
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Combine, Scissors, RotateCw, Trash2, Minimize2,
+  Stamp, Lock, Unlock, Upload, Download, CheckCircle,
+  AlertCircle, Loader2, ArrowRight, Hash, ShieldCheck,
+  SunMedium, FileText, X, Copy, Check, FileCheck, Eye, EyeOff,
+  PenTool, Crop, ShieldAlert, GitCompare, Wrench, PenLine,
+  ArrowUp, ArrowDown, Sparkles
 } from 'lucide-react';
 import PdfPreview from './PdfPreview';
+import InteractivePdfEditor from './InteractivePdfEditor';
 
-import { 
-  clientMergePdfs, 
-  clientSplitPdf, 
-  clientRotatePdf, 
-  clientDeletePages, 
+import {
+  clientMergePdfs,
+  clientSplitPdfAdvanced,
+  clientRotatePdf,
+  clientDeletePages,
   clientWatermarkPdf,
   clientCompressPdf,
   clientProtectPdf,
@@ -19,26 +22,42 @@ import {
   clientAddPageNumbers,
   clientSanitizePdf,
   clientInspectMetadata,
-  clientGrayscalePdf
+  clientGrayscalePdf,
+  clientRepairPdf
 } from '../services/clientPdfService';
 
-export default function CoreTools({ backendHealthy, activeToolId, onToolChange }) {
+const VISUAL_INTERACTIVE_TOOLS = new Set(['sign', 'crop', 'redact', 'edit', 'compare']);
+
+export default function CoreTools({
+  backendHealthy,
+  activeToolId,
+  onToolChange,
+  incomingFile,
+  onConsumeIncomingFile,
+  onChainToTab
+}) {
+  const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedTool, setSelectedTool] = useState(activeToolId || 'merge');
-  const [engineMode, setEngineMode] = useState('client'); // 'client' (Local In-Browser) or 'server'
+  const [engineMode, setEngineMode] = useState('client');
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [resultUrl, setResultUrl] = useState(null);
+  const [resultBlob, setResultBlob] = useState(null);
   const [resultFileName, setResultFileName] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [previewInputFile, setPreviewInputFile] = useState(null);
   const [compressStats, setCompressStats] = useState(null);
+  const [repairStats, setRepairStats] = useState(null);
+  const [actionBanner, setActionBanner] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [progressStatus, setProgressStatus] = useState('');
   const [metadataInfo, setMetadataInfo] = useState(null);
   const [copiedMeta, setCopiedMeta] = useState(false);
 
   // Tool parameter states
+  const [splitMode, setSplitMode] = useState('range');
   const [splitRange, setSplitRange] = useState('1-3');
+  const [splitInterval, setSplitInterval] = useState(2);
   const [rotateAngle, setRotateAngle] = useState(90);
   const [rotateRange, setRotateRange] = useState('all');
   const [deleteRange, setDeleteRange] = useState('2');
@@ -47,63 +66,95 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
   const [watermarkOpacity, setWatermarkOpacity] = useState(0.25);
   const [watermarkSize, setWatermarkSize] = useState(42);
   const [watermarkAngle, setWatermarkAngle] = useState(45);
-  const [watermarkColor, setWatermarkColor] = useState('#888888');
+  const [watermarkColor, setWatermarkColor] = useState('#64748b');
   const [password, setPassword] = useState('');
 
-  // New tool parameters
+  // Page numbering parameters
   const [pageNumberPosition, setPageNumberPosition] = useState('bottom-center');
   const [pageNumberFormat, setPageNumberFormat] = useState('page-n-of-total');
   const [pageNumberStart, setPageNumberStart] = useState(1);
   const [pageNumberSize, setPageNumberSize] = useState(10);
   const [pageNumberColor, setPageNumberColor] = useState('#475569');
 
+  const workspaceRef = useRef(null);
+
+  const categories = [
+    { id: 'all', label: 'All PDF Tools' },
+    { id: 'organize', label: 'Organize' },
+    { id: 'optimize', label: 'Optimize' },
+    { id: 'edit', label: 'Edit & Sign' },
+    { id: 'security', label: 'Security & Audit' },
+  ];
+
+  const tools = [
+    // Organize
+    { id: 'merge', category: 'organize', title: 'Merge PDFs', desc: 'Combine multiple PDFs into one document & reorder them cleanly.', icon: Combine, color: 'text-red-500 bg-red-500/10 border-red-500/20', mode: 'Local' },
+    { id: 'split', category: 'organize', title: 'Split & Extract', desc: 'Extract ranges into 1 PDF, pull pages into individual PDFs (ZIP), or split every N pages.', icon: Scissors, color: 'text-orange-500 bg-orange-500/10 border-orange-500/20', mode: 'Local' },
+    { id: 'rotate', category: 'organize', title: 'Rotate PDF', desc: 'Rotate specific pages or entire documents 90°, 180°, or 270° clockwise.', icon: RotateCw, color: 'text-blue-500 bg-blue-500/10 border-blue-500/20', mode: 'Local' },
+    { id: 'delete', category: 'organize', title: 'Remove Pages', desc: 'Strip out unwanted pages from your PDF document effortlessly.', icon: Trash2, color: 'text-rose-500 bg-rose-500/10 border-rose-500/20', mode: 'Local' },
+
+    // Optimize
+    { id: 'compress', category: 'optimize', title: 'Compress PDF', desc: 'Extreme, Recommended, or Lossless compression without quality traps.', icon: Minimize2, color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20', mode: 'Local' },
+    { id: 'repair', category: 'optimize', title: 'Repair PDF', desc: 'Rebuild broken xref tables & rescue pages from damaged PDF files.', icon: Wrench, color: 'text-sky-500 bg-sky-500/10 border-sky-500/20', mode: 'New • Local' },
+    { id: 'grayscale', category: 'optimize', title: 'Grayscale / Ink Saver', desc: 'Convert color documents to clean monochrome to save printer ink.', icon: SunMedium, color: 'text-amber-500 bg-amber-500/10 border-amber-500/20', mode: 'Local' },
+
+    // Edit & Sign
+    { id: 'sign', category: 'edit', title: 'Sign PDF', desc: 'Draw, type, or upload an e-signature & stamp directly onto PDF pages.', icon: PenTool, color: 'text-red-600 bg-red-600/10 border-red-600/20', mode: 'New • Local' },
+    { id: 'edit', category: 'edit', title: 'Edit & Annotate', desc: 'Insert custom text, yellow highlights, stamp badges, or freehand ink.', icon: PenLine, color: 'text-violet-500 bg-violet-500/10 border-violet-500/20', mode: 'New • Local' },
+    { id: 'crop', category: 'edit', title: 'Crop PDF', desc: 'Trim margins or draw a selection crop box cleanly in vector quality.', icon: Crop, color: 'text-lime-600 bg-lime-500/10 border-lime-500/20', mode: 'New • Local' },
+    { id: 'pagenumber', category: 'edit', title: 'Add Page Numbers', desc: 'Stamp customizable pagination (Page X of Y, Bates numbers) on pages.', icon: Hash, color: 'text-indigo-500 bg-indigo-500/10 border-indigo-500/20', mode: 'Local' },
+    { id: 'watermark', category: 'edit', title: 'Add Watermark', desc: 'Stamp text watermarks across pages with custom color, angle & opacity.', icon: Stamp, color: 'text-purple-500 bg-purple-500/10 border-purple-500/20', mode: 'Local' },
+
+    // Security & Audit
+    { id: 'redact', category: 'security', title: 'Redact PDF', desc: 'Permanently black out PII, keywords, or drawn regions safely.', icon: ShieldAlert, color: 'text-rose-600 bg-rose-600/10 border-rose-600/20', mode: 'New • Local' },
+    { id: 'compare', category: 'security', title: 'Compare PDFs', desc: 'Visual pixel-diff overlay & line-by-line text comparison of two PDFs.', icon: GitCompare, color: 'text-fuchsia-500 bg-fuchsia-500/10 border-fuchsia-500/20', mode: 'New • Local' },
+    { id: 'protect', category: 'security', title: 'Protect PDF', desc: 'Encrypt documents with client-side AES-256 password security.', icon: Lock, color: 'text-yellow-500 bg-yellow-500/10 border-yellow-500/20', mode: 'Local' },
+    { id: 'unlock', category: 'security', title: 'Unlock PDF', desc: 'Remove password restrictions and decrypt protected PDFs in browser.', icon: Unlock, color: 'text-teal-500 bg-teal-500/10 border-teal-500/20', mode: 'Local' },
+    { id: 'sanitize', category: 'security', title: 'Sanitize & Privacy', desc: 'Strip hidden author info, edit history, and XMP streams before sharing.', icon: ShieldCheck, color: 'text-cyan-500 bg-cyan-500/10 border-cyan-500/20', mode: 'Local' },
+    { id: 'metadata', category: 'security', title: 'Inspect Metadata', desc: 'View title, author, producer, creation dates, and page counts.', icon: FileText, color: 'text-slate-500 bg-slate-500/10 border-slate-500/20', mode: 'Local' },
+  ];
+
+  const resetOutputs = () => {
+    if (resultUrl) window.URL.revokeObjectURL(resultUrl);
+    setResultUrl(null);
+    setResultBlob(null);
+    setShowPreview(false);
+    setCompressStats(null);
+    setRepairStats(null);
+    setActionBanner('');
+    setMetadataInfo(null);
+    setErrorMsg('');
+  };
+
   useEffect(() => {
     if (activeToolId && activeToolId !== selectedTool) {
       setSelectedTool(activeToolId);
       setFiles([]);
-      setResultUrl(null);
-      setShowPreview(false);
       setPreviewInputFile(null);
-      setErrorMsg('');
-      setCompressStats(null);
-      setMetadataInfo(null);
+      resetOutputs();
     }
   }, [activeToolId]);
 
-  const tools = [
-    { id: 'merge', title: 'Merge PDFs', desc: 'Combine multiple PDFs into a single document in your chosen order.', icon: Combine, color: 'text-red-500 bg-red-500/10 border-red-500/20', mode: 'Local' },
-    { id: 'split', title: 'Split PDF', desc: 'Extract specific page ranges (e.g. 1-4, 7) into a separate clean PDF.', icon: Scissors, color: 'text-orange-500 bg-orange-500/10 border-orange-500/20', mode: 'Local' },
-    { id: 'compress', title: 'Compress PDF', desc: 'Stream-deflate and deduplicate PDF object streams in browser RAM.', icon: Minimize2, color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20', mode: 'Local' },
-    { id: 'pagenumber', title: 'Add Page Numbers', desc: 'Stamp dynamic numbering (Page X of Y, Bates numbering) across all pages.', icon: Hash, color: 'text-indigo-500 bg-indigo-500/10 border-indigo-500/20', mode: 'New • Local' },
-    { id: 'sanitize', title: 'Sanitize & Privacy', desc: 'Strip hidden author info, edit history, and XMP streams before sharing.', icon: ShieldCheck, color: 'text-cyan-500 bg-cyan-500/10 border-cyan-500/20', mode: 'New • Local' },
-    { id: 'grayscale', title: 'Grayscale / Ink Saver', desc: 'Convert color documents to clean monochrome to save printer ink.', icon: SunMedium, color: 'text-amber-500 bg-amber-500/10 border-amber-500/20', mode: 'New • Local' },
-    { id: 'rotate', title: 'Rotate PDF', desc: 'Rotate specific pages or entire documents 90°, 180°, or 270° clockwise.', icon: RotateCw, color: 'text-blue-500 bg-blue-500/10 border-blue-500/20', mode: 'Local' },
-    { id: 'delete', title: 'Delete Pages', desc: 'Strip out unwanted pages from your document effortlessly.', icon: Trash2, color: 'text-rose-500 bg-rose-500/10 border-rose-500/20', mode: 'Local' },
-    { id: 'watermark', title: 'Add Watermark', desc: 'Stamp text watermarks across every page with custom angle & opacity.', icon: Stamp, color: 'text-purple-500 bg-purple-500/10 border-purple-500/20', mode: 'Local' },
-    { id: 'metadata', title: 'Inspect Metadata', desc: 'View title, author, producer, creation timestamps, and page metrics.', icon: FileText, color: 'text-slate-500 bg-slate-500/10 border-slate-500/20', mode: 'New • Local' },
-    { id: 'protect', title: 'Protect PDF', desc: 'Encrypt document with true client-side AES-256 password protection.', icon: Lock, color: 'text-yellow-500 bg-yellow-500/10 border-yellow-500/20', mode: 'Local' },
-    { id: 'unlock', title: 'Unlock PDF', desc: 'Remove password restrictions and decrypt protected documents in browser.', icon: Unlock, color: 'text-teal-500 bg-teal-500/10 border-teal-500/20', mode: 'Local' },
-  ];
+  useEffect(() => {
+    if (incomingFile) {
+      setFiles([incomingFile]);
+      setPreviewInputFile(null);
+      resetOutputs();
+      if (onConsumeIncomingFile) onConsumeIncomingFile();
+    }
+  }, [incomingFile]);
 
   const handleSelectTool = (toolId) => {
     setSelectedTool(toolId);
     setFiles([]);
-    setResultUrl(null);
-    setShowPreview(false);
     setPreviewInputFile(null);
-    setErrorMsg('');
-    setCompressStats(null);
-    setMetadataInfo(null);
+    resetOutputs();
     if (onToolChange) onToolChange(toolId);
   };
 
   const handleFileChange = (e) => {
-    setErrorMsg('');
-    setResultUrl(null);
-    setShowPreview(false);
+    resetOutputs();
     setPreviewInputFile(null);
-    setCompressStats(null);
-    setMetadataInfo(null);
     if (e.target.files) {
       if (selectedTool === 'merge') {
         setFiles((prev) => [...prev, ...Array.from(e.target.files)]);
@@ -113,16 +164,26 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
     }
   };
 
+  const handleMoveFile = (idx, dir) => {
+    const target = idx + dir;
+    if (target < 0 || target >= files.length) return;
+    resetOutputs();
+    setFiles((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
   const handleRemoveFile = (index) => {
     setFiles((prev) => prev.filter((_, i) => i !== index));
-    setResultUrl(null);
-    setShowPreview(false);
     setPreviewInputFile(null);
-    setMetadataInfo(null);
+    resetOutputs();
   };
 
   const formatFileSize = (bytes) => {
-    if (bytes === 0) return '0 B';
+    if (!bytes) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
@@ -137,6 +198,27 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
     navigator.clipboard.writeText(text);
     setCopiedMeta(true);
     setTimeout(() => setCopiedMeta(false), 2000);
+  };
+
+  const setFinalResult = (blob, name, bannerMsg = '') => {
+    if (resultUrl) window.URL.revokeObjectURL(resultUrl);
+    const url = window.URL.createObjectURL(blob);
+    setResultBlob(blob);
+    setResultUrl(url);
+    setResultFileName(name);
+    if (bannerMsg) setActionBanner(bannerMsg);
+  };
+
+  const handleChainTool = (targetToolId) => {
+    if (!resultBlob || !resultFileName.toLowerCase().endsWith('.pdf')) return;
+    const chainedFile = new File([resultBlob], resultFileName, { type: 'application/pdf' });
+    setSelectedTool(targetToolId);
+    setSelectedCategory('all');
+    if (onToolChange) onToolChange(targetToolId);
+    resetOutputs();
+    setPreviewInputFile(null);
+    setFiles([chainedFile]);
+    workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const handleProcess = async () => {
@@ -154,98 +236,92 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
     }
 
     setLoading(true);
-    setErrorMsg('');
+    resetOutputs();
     setProgressStatus('');
-    setShowPreview(false);
-    if (resultUrl) {
-      window.URL.revokeObjectURL(resultUrl);
-      setResultUrl(null);
-    }
 
     try {
-      // 1. Client-Side Execution (Local in browser memory)
       const isClientCapable = [
-        'merge', 'split', 'rotate', 'delete', 'watermark', 
-        'compress', 'protect', 'unlock', 'pagenumber', 
-        'sanitize', 'grayscale', 'metadata'
+        'merge', 'split', 'rotate', 'delete', 'watermark',
+        'compress', 'protect', 'unlock', 'pagenumber',
+        'sanitize', 'grayscale', 'metadata', 'repair'
       ].includes(selectedTool);
 
       if (engineMode === 'client' || (engineMode === 'server' && backendHealthy === false)) {
         if (engineMode === 'server' && backendHealthy === false) {
           setEngineMode('client');
         }
-
         if (!isClientCapable) {
-          throw new Error(`The '${selectedTool}' feature requires the server engine.`);
+          throw new Error(`The '${selectedTool}' feature requires interactive setup.`);
         }
 
-        let clientBlob = null;
-        let defaultName = 'output.pdf';
-
         if (selectedTool === 'merge') {
-          clientBlob = await clientMergePdfs(files);
-          defaultName = 'merged_document.pdf';
+          const blob = await clientMergePdfs(files);
+          setFinalResult(blob, 'merged_document.pdf', `Merged ${files.length} PDF documents into one.`);
         } else if (selectedTool === 'split') {
-          clientBlob = await clientSplitPdf(files[0], splitRange);
-          defaultName = `split_${files[0].name}`;
-        } else if (selectedTool === 'rotate') {
-          clientBlob = await clientRotatePdf(files[0], rotateAngle, rotateRange);
-          defaultName = `rotated_${files[0].name}`;
-        } else if (selectedTool === 'delete') {
-          clientBlob = await clientDeletePages(files[0], deleteRange);
-          defaultName = `trimmed_${files[0].name}`;
-        } else if (selectedTool === 'watermark') {
-          clientBlob = await clientWatermarkPdf(files[0], watermarkText, watermarkOpacity, watermarkSize, watermarkAngle, watermarkColor);
-          defaultName = `watermarked_${files[0].name}`;
-        } else if (selectedTool === 'compress') {
-          const compResult = await clientCompressPdf(files[0], compressQuality);
-          clientBlob = compResult.blob;
-          defaultName = `compressed_${files[0].name}`;
-          setCompressStats({
-            orig: (compResult.originalSize / (1024 * 1024)).toFixed(2) + ' MB',
-            nw: (compResult.compressedSize / (1024 * 1024)).toFixed(2) + ' MB',
-            saved: compResult.reductionRatio + '%',
+          const res = await clientSplitPdfAdvanced(files[0], {
+            mode: splitMode,
+            pageRangeStr: splitRange,
+            fixedInterval: splitInterval,
           });
+          const msg = res.isZip
+            ? `Packaged ${res.count} split/extracted PDF file(s) inside ZIP.`
+            : `Extracted ${res.count} page(s) cleanly.`;
+          setFinalResult(res.blob, res.fileName, msg);
+        } else if (selectedTool === 'rotate') {
+          const blob = await clientRotatePdf(files[0], rotateAngle, rotateRange);
+          setFinalResult(blob, `rotated_${files[0].name}`, `Rotated pages (${rotateRange}) by ${rotateAngle}°.`);
+        } else if (selectedTool === 'delete') {
+          const blob = await clientDeletePages(files[0], deleteRange);
+          setFinalResult(blob, `trimmed_${files[0].name}`, `Removed pages (${deleteRange}) cleanly.`);
+        } else if (selectedTool === 'watermark') {
+          const blob = await clientWatermarkPdf(files[0], watermarkText, watermarkOpacity, watermarkSize, watermarkAngle, watermarkColor);
+          setFinalResult(blob, `watermarked_${files[0].name}`, 'Applied text watermark across all pages.');
+        } else if (selectedTool === 'compress') {
+          const compResult = await clientCompressPdf(files[0], compressQuality, ({ status }) => setProgressStatus(status));
+          setCompressStats({
+            orig: formatFileSize(compResult.originalSize),
+            nw: formatFileSize(compResult.compressedSize),
+            saved: compResult.reductionRatio + '%',
+            note: compResult.note,
+          });
+          setFinalResult(compResult.blob, `compressed_${files[0].name}`);
+        } else if (selectedTool === 'repair') {
+          const repResult = await clientRepairPdf(files[0], ({ status }) => setProgressStatus(status));
+          setRepairStats(repResult);
+          setFinalResult(repResult.blob, `repaired_${files[0].name}`);
         } else if (selectedTool === 'pagenumber') {
-          clientBlob = await clientAddPageNumbers(files[0], {
+          const blob = await clientAddPageNumbers(files[0], {
             position: pageNumberPosition,
             format: pageNumberFormat,
             startNumber: pageNumberStart,
             fontSize: pageNumberSize,
             colorHex: pageNumberColor,
           });
-          defaultName = `numbered_${files[0].name}`;
+          setFinalResult(blob, `numbered_${files[0].name}`, 'Added sequential page numbers.');
         } else if (selectedTool === 'sanitize') {
-          clientBlob = await clientSanitizePdf(files[0]);
-          defaultName = `sanitized_${files[0].name}`;
+          const blob = await clientSanitizePdf(files[0]);
+          setFinalResult(blob, `sanitized_${files[0].name}`, 'Stripped metadata, creator tags, and XMP streams.');
         } else if (selectedTool === 'grayscale') {
-          clientBlob = await clientGrayscalePdf(files[0], ({ status }) => setProgressStatus(status));
-          defaultName = `grayscale_${files[0].name}`;
+          const blob = await clientGrayscalePdf(files[0], ({ status }) => setProgressStatus(status));
+          setFinalResult(blob, `grayscale_${files[0].name}`, 'Converted document to ink-saving monochrome.');
         } else if (selectedTool === 'metadata') {
           const meta = await clientInspectMetadata(files[0]);
           setMetadataInfo(meta);
-          setLoading(false);
-          return;
         } else if (selectedTool === 'protect') {
-          clientBlob = await clientProtectPdf(files[0], password);
-          defaultName = `protected_${files[0].name}`;
+          const blob = await clientProtectPdf(files[0], password);
+          setFinalResult(blob, `protected_${files[0].name}`, 'Encrypted PDF with client-side AES-256 protection.');
         } else if (selectedTool === 'unlock') {
-          clientBlob = await clientUnlockPdf(files[0], password);
-          defaultName = `unlocked_${files[0].name}`;
+          const blob = await clientUnlockPdf(files[0], password);
+          setFinalResult(blob, `unlocked_${files[0].name}`, 'Unlocked password restrictions.');
         }
 
-        if (clientBlob) {
-          const downloadUrl = window.URL.createObjectURL(clientBlob);
-          setResultUrl(downloadUrl);
-          setResultFileName(defaultName);
-          setLoading(false);
-          return;
-        }
+        setLoading(false);
+        setProgressStatus('');
+        return;
       }
 
-      // 2. Server Execution Mode (Explicit server request)
       if (backendHealthy === false) {
-        throw new Error('Local Python server is offline. Switch to "Client Device Mode" above to process this document 100% locally in your browser.');
+        throw new Error('Local Python server is offline. Switch to "Browser RAM" Mode above to process 100% locally in your browser.');
       }
 
       const formData = new FormData();
@@ -258,7 +334,6 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
         defaultName = 'merged_document.pdf';
       } else {
         formData.append('file', files[0]);
-
         if (selectedTool === 'split') {
           endpoint = '/api/core/split';
           formData.append('page_range', splitRange);
@@ -292,27 +367,23 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
           endpoint = '/api/core/unlock';
           formData.append('password', password);
           defaultName = `unlocked_${files[0].name}`;
+        } else {
+          throw new Error(`Tool '${selectedTool}' runs best in Browser RAM Mode.`);
         }
       }
 
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        body: formData,
-      });
-
+      const res = await fetch(endpoint, { method: 'POST', body: formData });
       if (!res.ok) {
         let errDetail = 'Processing failed.';
         try {
           const errJson = await res.json();
           errDetail = errJson.detail || errDetail;
-        } catch (_) {}
+        } catch {}
         throw new Error(errDetail);
       }
 
       const blob = await res.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
-      setResultUrl(downloadUrl);
-      setResultFileName(defaultName);
+      setFinalResult(blob, defaultName);
     } catch (err) {
       setErrorMsg(err.message || 'An unexpected error occurred.');
     } finally {
@@ -321,98 +392,112 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
     }
   };
 
-  const activeToolObj = tools.find((t) => t.id === selectedTool);
+  const activeToolObj = tools.find((t) => t.id === selectedTool) || tools[0];
+  const visibleTools = selectedCategory === 'all'
+    ? tools
+    : tools.filter((t) => t.category === selectedCategory);
+  const isVisualInteractive = VISUAL_INTERACTIVE_TOOLS.has(selectedTool);
+  const isResultPdf = resultFileName.toLowerCase().endsWith('.pdf');
 
   return (
     <div className="space-y-6">
-      {/* Header section */}
+      {/* Header */}
       <div>
-        <div className="text-center max-w-2xl mx-auto mb-4">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight text-balance">
-            Core PDF Power Tools
+        <div className="text-center max-w-3xl mx-auto mb-4">
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight text-balance">
+            Every PDF Tool You Need — <span className="text-red-600">100% Private</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Unlimited, zero-upload PDF operations running 100% locally on your computer.
+            Merge, split, compress, sign, redact, crop, edit, repair, compare & protect PDFs directly inside your browser RAM.
           </p>
         </div>
 
-        {/* Engine mode bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-2 mb-6">
+        {/* Category Filter Tabs + Engine Switcher */}
+        <div className="flex flex-col md:flex-row items-center justify-between gap-3 mb-5">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 bg-slate-100/90 dark:bg-slate-900/90 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            {categories.map((cat) => {
+              const count = cat.id === 'all' ? tools.length : tools.filter((t) => t.category === cat.id).length;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    selectedCategory === cat.id
+                      ? 'bg-red-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {cat.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+
           <div className="bg-slate-100/90 dark:bg-slate-900/90 p-1 rounded-xl flex items-center border border-slate-200 dark:border-slate-800 text-xs shadow-2xs">
             <button
               type="button"
               onClick={() => setEngineMode('client')}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                 engineMode === 'client'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <span>⚡ Client Device Mode</span>
-              <span className="hidden md:inline text-[10px] font-normal opacity-90">(Your CPU & RAM)</span>
+              <span>⚡ Browser RAM</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 if (backendHealthy === false) {
-                  setErrorMsg('Notice: Local Python server is offline. All core PDF tools run 100% locally on your computer in Client Device Mode without needing any server.');
+                  setErrorMsg('Local Python server is offline. All tools run in Browser RAM Mode right now with zero upload.');
                   return;
                 }
                 setEngineMode('server');
               }}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                 engineMode === 'server'
                   ? 'bg-red-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <span>🚀 Server Mode</span>
-              <span className="hidden md:inline text-[10px] font-normal opacity-90">
-                {backendHealthy === false ? '(Offline)' : '(Python Engine)'}
-              </span>
+              <span>🚀 Server {backendHealthy === false ? '(Offline)' : ''}</span>
             </button>
           </div>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-            {engineMode === 'client' 
-              ? '• 0 server load & instant execution in browser RAM' 
-              : backendHealthy === false
-                ? '• ⚠️ Local Python backend offline (launch start.ps1)'
-                : '• Deep PyMuPDF engine processing'}
-          </span>
         </div>
 
-        {/* Tool Selector Cards Grid (12 Tools) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-          {tools.map((tool) => {
+        {/* Tools Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {visibleTools.map((tool) => {
             const Icon = tool.icon;
             const isSelected = selectedTool === tool.id;
             return (
               <button
                 key={tool.id}
                 onClick={() => handleSelectTool(tool.id)}
-                className={`group p-4 rounded-2xl border text-left transition-all duration-200 flex flex-col justify-between cursor-pointer min-h-[140px] ${
+                className={`group p-3.5 rounded-2xl border text-left transition-all duration-200 flex flex-col justify-between cursor-pointer min-h-[126px] ${
                   isSelected
-                    ? 'border-red-500 bg-red-50/50 dark:bg-red-950/30 shadow-md ring-2 ring-red-500/20 scale-[1.01]'
+                    ? 'border-red-500 bg-red-50/60 dark:bg-red-950/30 shadow-md ring-2 ring-red-500/20 scale-[1.01]'
                     : 'border-slate-200/90 dark:border-white/10 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md'
                 }`}
               >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center border mb-3 transition-transform duration-200 group-hover:scale-110 shadow-2xs ${tool.color}`}>
-                  <Icon className="w-5 h-5" />
+                <div className="flex items-start justify-between gap-2 mb-2.5">
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-transform duration-200 group-hover:scale-110 shadow-2xs ${tool.color}`}>
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded tracking-wide ${
+                    tool.mode.includes('New')
+                      ? 'bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-400 font-extrabold'
+                      : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400'
+                  }`}>
+                    {tool.mode}
+                  </span>
                 </div>
                 <div>
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors">
-                      {tool.title}
-                    </span>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded tracking-wide ${
-                      tool.mode.includes('New')
-                        ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-400 font-extrabold'
-                        : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400'
-                    }`}>
-                      {tool.mode}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                  <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors block mb-0.5">
+                    {tool.title}
+                  </span>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-snug">
                     {tool.desc}
                   </div>
                 </div>
@@ -422,22 +507,23 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
         </div>
       </div>
 
-      {/* Active Tool Workspace Container */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-white/10 p-6 sm:p-8 shadow-xs transition-colors duration-200">
-        
-        {/* Workspace Title Header */}
+      {/* Active Workspace */}
+      <div
+        ref={workspaceRef}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-white/10 p-6 sm:p-8 shadow-xs transition-colors duration-200"
+      >
         <div className="flex items-center gap-3 pb-5 border-b border-slate-100 dark:border-white/10">
-          <div className={`w-10 h-10 rounded-xl flex items-center justify-center border ${activeToolObj?.color}`}>
-            {activeToolObj && <activeToolObj.icon className="w-5 h-5" />}
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center border ${activeToolObj.color}`}>
+            <activeToolObj.icon className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{activeToolObj?.title}</h2>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{activeToolObj.title}</h2>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200/50 dark:border-emerald-800/40">
-                In-Browser Memory
+                In-Browser RAM
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{activeToolObj?.desc}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{activeToolObj.desc}</p>
           </div>
         </div>
 
@@ -445,17 +531,19 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
         <div className="mt-6">
           <div className="flex items-center justify-between mb-2">
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-              {selectedTool === 'merge' ? 'Select 2 or more PDF documents' : 'Select PDF document'}
+              {selectedTool === 'merge'
+                ? 'Select 2 or more PDF documents (reorder below)'
+                : selectedTool === 'compare'
+                ? 'Select Document A (Original PDF)'
+                : 'Select PDF document'}
             </label>
             {files.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
                   setFiles([]);
-                  setResultUrl(null);
-                  setShowPreview(false);
                   setPreviewInputFile(null);
-                  setMetadataInfo(null);
+                  resetOutputs();
                 }}
                 className="text-[11px] font-semibold text-rose-500 hover:text-rose-600 cursor-pointer"
               >
@@ -464,7 +552,7 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
             )}
           </div>
 
-          <div className="relative border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-red-400 dark:hover:border-red-500 bg-slate-50/60 dark:bg-slate-950/40 hover:bg-red-50/20 dark:hover:bg-red-950/20 rounded-2xl p-8 text-center transition-all cursor-pointer">
+          <div className="relative border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-red-400 dark:hover:border-red-500 bg-slate-50/60 dark:bg-slate-950/40 hover:bg-red-50/20 dark:hover:bg-red-950/20 rounded-2xl p-7 text-center transition-all cursor-pointer">
             <input
               type="file"
               accept=".pdf"
@@ -480,12 +568,11 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
                   : 'Click or drag & drop a PDF document here'}
               </p>
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                Zero file size limits • Processed entirely in browser RAM
+                No file size limits • Instant client-side execution
               </p>
             </div>
           </div>
 
-          {/* Selected Files Badge List */}
           {files.length > 0 && (
             <div className="mt-3 space-y-1.5">
               <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -499,12 +586,34 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <FileCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span className="truncate font-medium">{f.name}</span>
+                      <span className="truncate font-medium">{selectedTool === 'merge' ? `${idx + 1}. ` : ''}{f.name}</span>
                       <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
                         ({formatFileSize(f.size)})
                       </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      {selectedTool === 'merge' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveFile(idx, -1)}
+                            className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 disabled:opacity-25 cursor-pointer"
+                            title="Move up"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === files.length - 1}
+                            onClick={() => handleMoveFile(idx, 1)}
+                            className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 disabled:opacity-25 cursor-pointer"
+                            title="Move down"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => setPreviewInputFile(previewInputFile === f ? null : f)}
@@ -540,273 +649,316 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
           )}
         </div>
 
-        {/* Tool Parameters Card */}
-        <div className="mt-6 bg-slate-50 dark:bg-slate-950/60 rounded-xl p-4 border border-slate-200/80 dark:border-white/10 transition-colors">
-          <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-3">
-            Tool Parameters
-          </h3>
-
-          {/* Merge Parameters */}
-          {selectedTool === 'merge' && (
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Files will be concatenated in the order uploaded. You can reorder pages visually in the{' '}
-              <span className="text-red-600 font-semibold cursor-pointer">Visual Page Studio</span>.
-            </p>
-          )}
-
-          {/* Split Parameters */}
-          {selectedTool === 'split' && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Pages to Extract (1-indexed)
-              </label>
-              <input
-                type="text"
-                value={splitRange}
-                onChange={(e) => setSplitRange(e.target.value)}
-                placeholder="e.g. 1-3, 5, 8-10 or all"
-                className="w-full sm:w-80 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Enter comma-separated single pages or ranges (e.g. 1-3, 5).
+        {/* Interactive Visual Studio OR Standard Parameters */}
+        {isVisualInteractive ? (
+          <div className="mt-6 bg-slate-50 dark:bg-slate-950/60 rounded-xl p-4 border border-slate-200/80 dark:border-white/10">
+            {files.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+                Upload a PDF document above to open the interactive <strong>{activeToolObj.title}</strong> workspace.
               </p>
-            </div>
-          )}
+            ) : (
+              <InteractivePdfEditor
+                mode={selectedTool}
+                file={files[0]}
+                onOutputReady={(blob, outName, msg) => setFinalResult(blob, outName, msg)}
+                onChainError={(msg) => setErrorMsg(msg)}
+              />
+            )}
+          </div>
+        ) : (
+          <div className="mt-6 bg-slate-50 dark:bg-slate-950/60 rounded-xl p-4 border border-slate-200/80 dark:border-white/10 transition-colors">
+            <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-3">
+              Tool Parameters
+            </h3>
 
-          {/* Compress Parameters */}
-          {selectedTool === 'compress' && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Compression Engine Level
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {['low', 'medium', 'high'].map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setCompressQuality(lvl)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border capitalize cursor-pointer transition-all ${
-                      compressQuality === lvl
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
+            {selectedTool === 'merge' && (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Use the ↑ / ↓ buttons on your attached PDFs above to set exact merge order before running.
+              </p>
+            )}
+
+            {selectedTool === 'split' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    ['range', 'Extract Range → 1 PDF'],
+                    ['extract_each', 'Extract Each Page → ZIP'],
+                    ['fixed', 'Split Every N Pages → ZIP'],
+                  ].map(([mId, label]) => (
+                    <button
+                      key={mId}
+                      type="button"
+                      onClick={() => setSplitMode(mId)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                        splitMode === mId
+                          ? 'bg-orange-600 text-white border-orange-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {splitMode === 'fixed' ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Pages per split file
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={splitInterval}
+                      onChange={(e) => setSplitInterval(Math.max(1, Number(e.target.value)))}
+                      className="w-40 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Pages to Extract (1-indexed, e.g. 1-3, 5 or all)
+                    </label>
+                    <input
+                      type="text"
+                      value={splitRange}
+                      onChange={(e) => setSplitRange(e.target.value)}
+                      placeholder="e.g. 1-3, 5, 8-10 or all"
+                      className="w-full sm:w-80 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedTool === 'compress' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Compression Level
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    ['low', 'Extreme Compression', '96 DPI compact images, smallest size'],
+                    ['medium', 'Recommended Balanced', '130 DPI sharp visuals + stream deflate'],
+                    ['high', 'Less Compression (Lossless)', 'Zero re-encoding, pure object stream optimization'],
+                  ].map(([lvl, title, sub]) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setCompressQuality(lvl)}
+                      className={`p-3 text-left rounded-xl border cursor-pointer transition-all ${
+                        compressQuality === lvl
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="font-bold text-xs">{title}</div>
+                      <div className={`text-[10px] mt-0.5 ${compressQuality === lvl ? 'text-emerald-100' : 'text-slate-400'}`}>
+                        {sub}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedTool === 'repair' && (
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Attempts to recover corrupt xref cross-reference tables, malformed trailers, and unreadable page trees locally without uploading your file.
+              </p>
+            )}
+
+            {selectedTool === 'pagenumber' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Position</label>
+                  <select
+                    value={pageNumberPosition}
+                    onChange={(e) => setPageNumberPosition(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   >
-                    {lvl === 'low' ? 'Maximum Compression' : lvl === 'medium' ? 'Standard Balanced' : 'High Visual Quality'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Add Page Numbers Parameters */}
-          {selectedTool === 'pagenumber' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Position
-                </label>
-                <select
-                  value={pageNumberPosition}
-                  onChange={(e) => setPageNumberPosition(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                >
-                  <option value="bottom-center">Bottom Center (Standard)</option>
-                  <option value="bottom-right">Bottom Right</option>
-                  <option value="bottom-left">Bottom Left</option>
-                  <option value="top-center">Top Center</option>
-                  <option value="top-right">Top Right</option>
-                  <option value="top-left">Top Left</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Format Style
-                </label>
-                <select
-                  value={pageNumberFormat}
-                  onChange={(e) => setPageNumberFormat(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                >
-                  <option value="page-n-of-total">Page 1 of 10</option>
-                  <option value="n-of-total">1 / 10</option>
-                  <option value="page-n">Page 1</option>
-                  <option value="n">1 (Number only)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Start Number
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={pageNumberStart}
-                  onChange={(e) => setPageNumberStart(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Font Size ({pageNumberSize}pt)
-                </label>
-                <input
-                  type="number"
-                  min="6"
-                  max="24"
-                  value={pageNumberSize}
-                  onChange={(e) => setPageNumberSize(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Sanitize & Privacy Parameters */}
-          {selectedTool === 'sanitize' && (
-            <div className="p-3 bg-cyan-50/80 dark:bg-cyan-950/30 border border-cyan-200/80 dark:border-cyan-800/40 rounded-xl text-xs text-cyan-900 dark:text-cyan-200">
-              <div className="flex items-start gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold">Total Document Privacy Sanitization</p>
-                  <p className="text-cyan-800 dark:text-cyan-300/90 leading-relaxed text-[11px]">
-                    This operation will strip out all document metadata, author details, creator software, edit history, modification timestamps, and embedded XMP streams in browser RAM before saving.
-                  </p>
+                    <option value="bottom-center">Bottom Center</option>
+                    <option value="bottom-right">Bottom Right</option>
+                    <option value="bottom-left">Bottom Left</option>
+                    <option value="top-center">Top Center</option>
+                    <option value="top-right">Top Right</option>
+                    <option value="top-left">Top Left</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Format Style</label>
+                  <select
+                    value={pageNumberFormat}
+                    onChange={(e) => setPageNumberFormat(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  >
+                    <option value="page-n-of-total">Page 1 of 10</option>
+                    <option value="n-of-total">1 / 10</option>
+                    <option value="page-n">Page 1</option>
+                    <option value="n">1 (Number only)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Start Number</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={pageNumberStart}
+                    onChange={(e) => setPageNumberStart(Number(e.target.value))}
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Font Size ({pageNumberSize}pt)</label>
+                  <input
+                    type="number"
+                    min="6"
+                    max="24"
+                    value={pageNumberSize}
+                    onChange={(e) => setPageNumberSize(Number(e.target.value))}
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Ink Color</label>
+                  <input
+                    type="color"
+                    value={pageNumberColor}
+                    onChange={(e) => setPageNumberColor(e.target.value)}
+                    className="h-8 w-full rounded cursor-pointer border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5"
+                  />
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Grayscale Parameters */}
-          {selectedTool === 'grayscale' && (
-            <div className="p-3 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 rounded-xl text-xs text-amber-900 dark:text-amber-200">
-              <div className="flex items-start gap-2.5">
-                <SunMedium className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold">Ink-Saver Monochrome Conversion</p>
-                  <p className="text-amber-800 dark:text-amber-300/90 leading-relaxed text-[11px]">
-                    Converts full-color PDF documents to monochrome grayscale using standard luminance analysis (0.299R + 0.587G + 0.114B). Perfect for contracts and textbooks to prevent excessive color toner consumption.
-                  </p>
+            {selectedTool === 'sanitize' && (
+              <p className="text-xs text-cyan-800 dark:text-cyan-300 leading-relaxed">
+                Strips hidden Title, Author, Creator, Modification dates, PieceInfo, and XMP XML metadata streams in RAM before sharing.
+              </p>
+            )}
+
+            {selectedTool === 'grayscale' && (
+              <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                Converts full-color PDF pages to crisp monochrome using standard luminance (0.299R + 0.587G + 0.114B) for printer ink savings.
+              </p>
+            )}
+
+            {selectedTool === 'rotate' && (
+              <div className="flex flex-wrap items-center gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Rotation Angle</label>
+                  <select
+                    value={rotateAngle}
+                    onChange={(e) => setRotateAngle(Number(e.target.value))}
+                    className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  >
+                    <option value={90}>90° Clockwise</option>
+                    <option value={180}>180° Upside Down</option>
+                    <option value={270}>270° Counter-Clockwise</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Pages to Rotate</label>
+                  <input
+                    type="text"
+                    value={rotateRange}
+                    onChange={(e) => setRotateRange(e.target.value)}
+                    placeholder="all or 1-2, 5"
+                    className="w-48 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Rotate Parameters */}
-          {selectedTool === 'rotate' && (
-            <div className="flex flex-wrap items-center gap-4">
+            {selectedTool === 'delete' && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Rotation Angle</label>
-                <select
-                  value={rotateAngle}
-                  onChange={(e) => setRotateAngle(Number(e.target.value))}
-                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                >
-                  <option value={90}>90° Clockwise</option>
-                  <option value={180}>180° Upside Down</option>
-                  <option value={270}>270° Counter-Clockwise</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Pages to Rotate</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Pages to Remove</label>
                 <input
                   type="text"
-                  value={rotateRange}
-                  onChange={(e) => setRotateRange(e.target.value)}
-                  placeholder="all or 1-2, 5"
-                  className="w-48 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  value={deleteRange}
+                  onChange={(e) => setDeleteRange(e.target.value)}
+                  placeholder="e.g. 2, 4-6"
+                  className="w-full sm:w-80 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Delete Parameters */}
-          {selectedTool === 'delete' && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Pages to Remove</label>
-              <input
-                type="text"
-                value={deleteRange}
-                onChange={(e) => setDeleteRange(e.target.value)}
-                placeholder="e.g. 2, 4-6"
-                className="w-full sm:w-80 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-              <p className="text-[11px] text-slate-500 mt-1">These pages will be stripped from the final output.</p>
-            </div>
-          )}
+            {selectedTool === 'watermark' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Watermark Text</label>
+                  <input
+                    type="text"
+                    value={watermarkText}
+                    onChange={(e) => setWatermarkText(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Opacity ({Math.round(watermarkOpacity * 100)}%)</label>
+                  <input
+                    type="range"
+                    min="0.05"
+                    max="0.9"
+                    step="0.05"
+                    value={watermarkOpacity}
+                    onChange={(e) => setWatermarkOpacity(parseFloat(e.target.value))}
+                    className="w-full mt-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Font Size ({watermarkSize}px)</label>
+                  <input
+                    type="number"
+                    value={watermarkSize}
+                    onChange={(e) => setWatermarkSize(Number(e.target.value))}
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Angle ({watermarkAngle}°)</label>
+                  <input
+                    type="number"
+                    value={watermarkAngle}
+                    onChange={(e) => setWatermarkAngle(Number(e.target.value))}
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Color</label>
+                  <input
+                    type="color"
+                    value={watermarkColor}
+                    onChange={(e) => setWatermarkColor(e.target.value)}
+                    className="h-8 w-full rounded cursor-pointer border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5"
+                  />
+                </div>
+              </div>
+            )}
 
-          {/* Watermark Parameters */}
-          {selectedTool === 'watermark' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+            {(selectedTool === 'protect' || selectedTool === 'unlock') && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Watermark Text</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {selectedTool === 'protect' ? 'Set Encryption Password (AES-256)' : 'Enter Document Password'}
+                </label>
                 <input
-                  type="text"
-                  value={watermarkText}
-                  onChange={(e) => setWatermarkText(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password..."
+                  className="w-full sm:w-80 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Opacity ({Math.round(watermarkOpacity * 100)}%)</label>
-                <input
-                  type="range"
-                  min="0.05"
-                  max="0.9"
-                  step="0.05"
-                  value={watermarkOpacity}
-                  onChange={(e) => setWatermarkOpacity(parseFloat(e.target.value))}
-                  className="w-full mt-1.5"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Font Size ({watermarkSize}px)</label>
-                <input
-                  type="number"
-                  value={watermarkSize}
-                  onChange={(e) => setWatermarkSize(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Angle ({watermarkAngle}°)</label>
-                <input
-                  type="number"
-                  value={watermarkAngle}
-                  onChange={(e) => setWatermarkAngle(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-          )}
+            )}
 
-          {/* Protect & Unlock Parameters */}
-          {(selectedTool === 'protect' || selectedTool === 'unlock') && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                {selectedTool === 'protect' ? 'Set Encryption Password (AES-256)' : 'Enter Document Password'}
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password..."
-                className="w-full sm:w-80 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-          )}
+            {selectedTool === 'metadata' && (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Click below to inspect embedded Info dictionary metadata, creator software, and page metrics.
+              </p>
+            )}
+          </div>
+        )}
 
-          {/* Inspect Metadata Placeholder */}
-          {selectedTool === 'metadata' && (
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Click &quot;Inspect Document Metadata&quot; below to read the embedded metadata tags, author info, and creation timestamps directly from the document stream.
-            </p>
-          )}
-        </div>
-
-        {/* Progress Status Message */}
+        {/* Progress */}
         {progressStatus && (
           <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs rounded-xl flex items-center gap-2 border border-blue-200 dark:border-blue-900/60">
             <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -814,50 +966,36 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
           </div>
         )}
 
-        {/* Error message */}
+        {/* Error */}
         {errorMsg && (
-          <div className="mt-4 p-3 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-400 text-xs rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-red-200 dark:border-red-900/60">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-            {errorMsg.includes('Client Device Mode') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEngineMode('client');
-                  setErrorMsg('');
-                  setTimeout(handleProcess, 50);
-                }}
-                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0 cursor-pointer shadow-xs transition-all"
-              >
-                Switch to Client Mode & Run Now
-              </button>
-            )}
+          <div className="mt-4 p-3 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-400 text-xs rounded-xl flex items-center gap-2 border border-red-200 dark:border-red-900/60">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
           </div>
         )}
 
-        {/* Action Button & Download */}
+        {/* Action & Download Bar */}
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <button
-            onClick={handleProcess}
-            disabled={loading || files.length === 0}
-            className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-md shadow-red-200 dark:shadow-none disabled:opacity-50 transition-all cursor-pointer active:scale-95"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Processing PDF...</span>
-              </>
-            ) : (
-              <>
-                <span>Execute {activeToolObj?.title}</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
+          {!isVisualInteractive && (
+            <button
+              onClick={handleProcess}
+              disabled={loading || files.length === 0}
+              className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-md shadow-red-200 dark:shadow-none disabled:opacity-50 transition-all cursor-pointer active:scale-95"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Processing PDF...</span>
+                </>
+              ) : (
+                <>
+                  <span>Execute {activeToolObj.title}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          )}
 
-          {/* Download & Preview buttons */}
           {resultUrl && (
             <>
               <a
@@ -869,42 +1007,103 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
                 <span>Download {resultFileName}</span>
               </a>
 
-              <button
-                type="button"
-                onClick={() => setShowPreview((prev) => !prev)}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer active:scale-95 ${
-                  showPreview
-                    ? 'bg-slate-800 dark:bg-slate-700 text-white'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-200 dark:shadow-none'
-                }`}
-              >
-                {showPreview ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                <span>{showPreview ? 'Hide Preview' : 'Preview PDF'}</span>
-              </button>
+              {isResultPdf && (
+                <button
+                  type="button"
+                  onClick={() => setShowPreview((prev) => !prev)}
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer active:scale-95 ${
+                    showPreview
+                      ? 'bg-slate-800 dark:bg-slate-700 text-white'
+                      : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-200 dark:shadow-none'
+                  }`}
+                >
+                  {showPreview ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  <span>{showPreview ? 'Hide Preview' : 'Preview PDF'}</span>
+                </button>
+              )}
             </>
           )}
         </div>
 
-        {/* Compression statistics */}
+        {/* Status Banners */}
+        {actionBanner && resultUrl && (
+          <div className="mt-4 p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 rounded-xl flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
+            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{actionBanner}</span>
+          </div>
+        )}
+
         {compressStats && (
           <div className="mt-4 p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 rounded-xl flex items-center gap-4 text-xs text-emerald-800 dark:text-emerald-300">
             <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
             <div>
-              {parseFloat(compressStats.saved) > 1.0 ? (
+              <strong>Compression Result:</strong> {compressStats.orig} &rarr; {compressStats.nw} ({compressStats.saved} saved).{' '}
+              <span className="opacity-85">{compressStats.note}</span>
+            </div>
+          </div>
+        )}
+
+        {repairStats && (
+          <div className="mt-4 p-3 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60 rounded-xl flex items-center gap-3 text-xs text-sky-800 dark:text-sky-300">
+            <CheckCircle className="w-4 h-4 text-sky-600 shrink-0" />
+            <span>
+              <strong>Repair Complete:</strong> Recovered <strong>{repairStats.recoveredPages}</strong> page(s) via {repairStats.method}.
+            </span>
+          </div>
+        )}
+
+        {/* Continue Working With This PDF */}
+        {resultBlob && isResultPdf && (
+          <div className="mt-5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-red-500" />
+              <span>Continue Working With This PDF</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                ['compress', 'Compress'],
+                ['sign', 'Sign PDF'],
+                ['pagenumber', 'Add Page Numbers'],
+                ['watermark', 'Watermark'],
+                ['crop', 'Crop'],
+                ['redact', 'Redact'],
+                ['protect', 'Protect'],
+              ]
+                .filter(([id]) => id !== selectedTool)
+                .map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleChainTool(id)}
+                    className="px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-red-500 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-red-600 cursor-pointer transition-colors"
+                  >
+                    &rarr; {label}
+                  </button>
+                ))}
+              {onChainToTab && (
                 <>
-                  <strong>Compression Result:</strong> Reduced from {compressStats.orig} to {compressStats.nw} ({compressStats.saved} space saved).
-                </>
-              ) : (
-                <>
-                  <strong>Compression Result:</strong> {compressStats.orig} &rarr; {compressStats.nw} ({compressStats.saved} saved). <span className="opacity-80">This PDF is already highly optimized or consists of vector text. Maximum visual sharpness was preserved.</span>
+                  <button
+                    type="button"
+                    onClick={() => onChainToTab('visual', new File([resultBlob], resultFileName, { type: 'application/pdf' }))}
+                    className="px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-red-500 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-red-600 cursor-pointer"
+                  >
+                    &rarr; Visual Studio
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChainToTab('ocr', new File([resultBlob], resultFileName, { type: 'application/pdf' }))}
+                    className="px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-red-500 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-red-600 cursor-pointer"
+                  >
+                    &rarr; OCR Text
+                  </button>
                 </>
               )}
             </div>
           </div>
         )}
 
-        {/* Live Result PDF Preview */}
-        {showPreview && resultUrl && (
+        {/* Result PDF Preview */}
+        {showPreview && resultUrl && isResultPdf && (
           <PdfPreview
             url={resultUrl}
             fileName={resultFileName}
@@ -913,7 +1112,7 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
           />
         )}
 
-        {/* Metadata Inspector Card */}
+        {/* Metadata Card */}
         {metadataInfo && (
           <div className="mt-6 p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-950/60 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
@@ -930,34 +1129,22 @@ export default function CoreTools({ backendHealthy, activeToolId, onToolChange }
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-white/5">
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-semibold">Title</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{metadataInfo.title}</span>
-              </div>
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-white/5">
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-semibold">Author</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{metadataInfo.author}</span>
-              </div>
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-white/5">
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-semibold">Total Pages</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{metadataInfo.pageCount} pages</span>
-              </div>
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-white/5">
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-semibold">Creator</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{metadataInfo.creator}</span>
-              </div>
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-white/5">
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-semibold">Producer</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{metadataInfo.producer}</span>
-              </div>
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-white/5">
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-semibold">Created Date</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{metadataInfo.creationDate}</span>
-              </div>
+              {[
+                ['Title', metadataInfo.title],
+                ['Author', metadataInfo.author],
+                ['Total Pages', `${metadataInfo.pageCount} pages`],
+                ['Creator', metadataInfo.creator],
+                ['Producer', metadataInfo.producer],
+                ['Created Date', metadataInfo.creationDate],
+              ].map(([lbl, val]) => (
+                <div key={lbl} className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-white/5">
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-semibold">{lbl}</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{val}</span>
+                </div>
+              ))}
             </div>
           </div>
         )}
-
       </div>
     </div>
   );

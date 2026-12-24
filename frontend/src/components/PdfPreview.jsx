@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
+import { destroyPdfJsDoc } from '../services/clientPdfService';
 import {
   ChevronLeft,
   ChevronRight,
@@ -94,9 +95,7 @@ export default function PdfPreview({
       setIsEncryptedError(false);
 
       if (pdfDocRef.current) {
-        try {
-          await pdfDocRef.current.destroy();
-        } catch {}
+        await destroyPdfJsDoc(pdfDocRef.current);
         pdfDocRef.current = null;
       }
 
@@ -116,7 +115,7 @@ export default function PdfPreview({
 
         const doc = await loadingTask.promise;
         if (cancelled) {
-          await doc.destroy();
+          await destroyPdfJsDoc(doc);
           return;
         }
 
@@ -157,9 +156,7 @@ export default function PdfPreview({
         } catch {}
       }
       if (pdfDocRef.current) {
-        try {
-          pdfDocRef.current.destroy();
-        } catch {}
+        destroyPdfJsDoc(pdfDocRef.current);
         pdfDocRef.current = null;
       }
     };
