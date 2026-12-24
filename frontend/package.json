@@ -1,34 +1,42 @@
 {
-  "name": "frontend",
+  "name": "mypdf-studio",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "npm run assets && vite",
+    "build": "npm run assets && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "assets": "node scripts/copy-assets.mjs",
+    "test": "playwright test",
+    "format": "prettier --write src tests scripts index.html"
   },
   "dependencies": {
+    "@fontsource-variable/funnel-display": "^5.3.1",
+    "@fontsource-variable/funnel-sans": "^5.3.1",
     "@pdfsmaller/pdf-decrypt": "^1.0.1",
     "@pdfsmaller/pdf-encrypt": "^1.2.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "clsx": "^2.1.1",
     "jszip": "^3.10.2",
-    "lucide-react": "^1.55.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.4.299",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "tailwind-merge": "^3.7.0",
-    "tailwindcss": "^4.3.3",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.7",
-    "@vitejs/plugin-react": "^6.1.1",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@tesseract.js-data/deu": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
+    "@tesseract.js-data/hin": "^1.0.0",
+    "@tesseract.js-data/ita": "^1.0.0",
+    "@tesseract.js-data/spa": "^1.0.0",
+    "@tesseract.js-data/tel": "^1.0.0",
     "oxlint": "^1.81.0",
-    "vite": "^8.3.0"
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6"
+  },
+  "engines": {
+    "node": ">=20.19"
   }
 }

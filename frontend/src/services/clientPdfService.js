@@ -1,13 +1,8 @@
 import { PDFDocument, rgb, degrees, StandardFonts, PDFName } from 'pdf-lib';
 import JSZip from 'jszip';
-import * as pdfjsLib from 'pdfjs-dist';
+import { pdfjsLib } from './pdfjs.js';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt';
 import { decryptPDF, isEncrypted } from '@pdfsmaller/pdf-decrypt';
-
-// Configure pdfjs worker to use local bundled worker (100% offline-ready, 0 external CDN calls)
-if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-}
 
 /**
  * Comprehensive Unicode -> WinAnsi transliterator and sanitizer.

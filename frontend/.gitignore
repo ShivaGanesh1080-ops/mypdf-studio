@@ -24,3 +24,9 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Copied from node_modules at build time
+public/pdfjs
+public/ocr
+test-results
+playwright-report

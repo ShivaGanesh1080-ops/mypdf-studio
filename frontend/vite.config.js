@@ -1,18 +1,25 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { defineConfig } from 'vite';
 
-// https://vite.dev/config/
+// Writes sw.js with the exact files of this build, so the app opens offline after one visit.
+const serviceWorker = () => ({
+  name: 'service-worker',
+  apply: 'build',
+  generateBundle(_, bundle) {
+    const files = ['./', './boot.js', './manifest.json', './favicon.svg', './icon-192.png'];
+    for (const f of Object.keys(bundle)) if (/^assets\/.*\.(js|mjs|css|woff2)$/.test(f)) files.push(`./${f}`);
+    const version = createHash('sha256').update(files.sort().join()).digest('hex').slice(0, 10);
+    const source = readFileSync('src/sw.template.js', 'utf8')
+      .replace('__VERSION__', version)
+      .replace('__FILES__', JSON.stringify(files));
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+  },
+});
+
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss()],
-  server: {
-    port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8000',
-        changeOrigin: true,
-      },
-    },
-  },
-})
+  plugins: [serviceWorker()],
+  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  server: { port: 5173, proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true } } },
+});

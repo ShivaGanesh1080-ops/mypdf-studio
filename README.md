@@ -98,21 +98,37 @@ mypdf-studio/
 │   ├── test_suite.py             # Automated end-to-end self test
 │   ├── requirements.txt          # Python dependencies
 │   └── .venv/                    # Virtual environment
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Navbar.jsx
-│   │   │   ├── CoreTools.jsx
-│   │   │   ├── VisualStudio.jsx
-│   │   │   ├── FormatConverter.jsx
-│   │   │   ├── OcrStudio.jsx
-│   │   │   ├── AiAssistant.jsx
-│   │   │   └── ComparisonModal.jsx
-│   │   ├── App.jsx
-│   │   └── index.css
-│   ├── vite.config.js
-│   └── package.json
+├── frontend/                     # Vite, plain JavaScript modules, no UI framework
+│   ├── index.html                # Home page and studio markup, SEO tags
+│   ├── src/main.js               # Studio: state, undo, tools, export
+│   ├── src/geometry.js           # Page rotation and crop maths
+│   ├── src/artwork.js            # Tool illustrations
+│   ├── src/ocr.js, gemini.js, office.js   # OCR, AI and Office conversion
+│   ├── src/services/             # PDF engine
+│   ├── src/sw.template.js        # Offline support, filled in at build
+│   └── tests/                    # End-to-end tests, run with the real security headers
 ├── run_app.bat                   # One-click Windows batch launcher
 ├── start.ps1                     # One-click PowerShell launcher
 └── README.md
 ```
+
+---
+
+## 🚢 Production
+
+```bash
+cd frontend
+npm ci
+npm run build                     # output in frontend/dist
+npx playwright install chromium   # first time only
+npm test
+```
+
+Vercel uses `vercel.json` at the root: build settings, security headers and caching.
+
+| Build variable | Needed? | What it does |
+| :--- | :--- | :--- |
+| `VITE_API_URL` | Only for Word, Excel and PowerPoint | Address of a hosted `/backend`. Also add it to `connect-src` in `vercel.json`. |
+| `VITE_GEMINI_MODEL` | No | Tries this Gemini model first. |
+
+Your own domain: replace `mypdf-studio.vercel.app` in `frontend/index.html`, `public/robots.txt` and `public/sitemap.xml`.

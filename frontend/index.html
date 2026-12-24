@@ -1,28 +1,399 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="shortcut icon" href="/favicon.ico" />
-    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>MyPDF Studio: edit, sign, merge and shrink PDFs in your browser</title>
+    <meta
+      name="description"
+      content="Merge, split, sign, compress, redact, unlock and read PDFs in your browser. Free, works offline, and your files stay on your device."
+    />
+    <link rel="canonical" href="https://mypdf-studio.vercel.app/" />
+    <meta name="theme-color" content="#e5141b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mypdf-studio.vercel.app/" />
+    <meta property="og:title" content="MyPDF Studio" />
+    <meta
+      property="og:description"
+      content="Merge, split, sign, compress, redact, unlock and read PDFs in your browser. Free, works offline, and your files stay on your device."
+    />
+    <meta property="og:image" content="https://mypdf-studio.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Do everything to a PDF in one go" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#dc2626" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>MyPDF Studio — Private Local-First PDF Workstation</title>
-    <meta name="description" content="Merge, split, rotate, edit, and scan PDFs directly inside your browser with device-local processing and complete transparency." />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch(() => {});
-        });
+    <script src="/boot.js"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "MyPDF Studio",
+        "url": "https://mypdf-studio.vercel.app/",
+        "description": "Merge, split, sign, compress, redact, unlock and read PDFs in your browser. Free, works offline, and your files stay on your device.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
       }
     </script>
+  </head>
+  <body>
+    <noscript
+      ><p style="padding: 24px">
+        MyPDF Studio edits files inside your browser, so it needs JavaScript. Turn it on and reload.
+      </p></noscript
+    >
+    <div id="home">
+      <section id="hero">
+        <nav class="wrap">
+          <button class="logo" data-act="top" aria-label="MyPDF Studio, top of page">
+            <svg viewBox="0 0 28 34" aria-hidden="true">
+              <path d="M0 4a4 4 0 0 1 4-4h14l10 10v20a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z" fill="#fff" />
+              <path d="M18 0l10 10H20a2 2 0 0 1-2-2z" fill="#ffb3ae" />
+              <path
+                d="M7 26V15l7 7 7-7v11"
+                fill="none"
+                stroke="#e5141b"
+                stroke-width="3.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              /></svg
+            >MyPDF Studio</button
+          ><a class="n t" href="#tools">Tools</a><a class="n t" href="#privacy">Privacy</a
+          ><button class="n t" data-act="theme">Light or dark</button
+          ><button class="n t" id="install" data-act="install" hidden>Install</button
+          ><button class="n o" data-act="enter">Open studio</button>
+        </nav>
+        <div class="wrap say">
+          <h1>Do everything to a PDF in one go</h1>
+          <div>
+            <p>
+              Merge, sign, shrink, redact and lock on the same desk, then export once. Your files stay on your
+              device.
+            </p>
+            <div class="cta">
+              <button class="pill" data-act="pick">Choose files</button
+              ><button class="pill gh" data-act="sample">Try a sample</button>
+            </div>
+          </div>
+        </div>
+        <div class="fan" data-fan aria-hidden="true">
+          <svg viewBox="0 0 300 400" style="--x: -4%; --y: 26%; --t: -13deg; --w: 0.05s">
+            <rect width="300" height="400" fill="#ffd23f" />
+            <circle cx="205" cy="150" r="58" fill="#ff6b35" />
+            <path d="M0 230 90 130l70 80 50-46 90 90v146H0z" fill="#146c94" />
+            <path d="M0 290c60-40 110-20 160 0s90 20 140-10v120H0z" fill="#0b3c5d" />
+            <text x="24" y="58" font-size="34" font-weight="800" fill="#0b3c5d">Hill stations</text>
+          </svg>
+          <svg viewBox="0 0 300 400" style="--x: 14%; --y: 12%; --t: -8deg; --w: 0.12s">
+            <rect width="300" height="400" fill="#fff" />
+            <text x="26" y="52" font-size="26" font-weight="800" fill="#1a0f0e">Invoice 0142</text>
+            <g fill="#e9e2e0">
+              <rect x="26" y="74" width="110" height="8" rx="4" />
+              <rect x="26" y="90" width="80" height="8" rx="4" />
+            </g>
+            <rect x="26" y="124" width="248" height="30" fill="#1a0f0e" />
+            <g font-size="13" fill="#1a0f0e">
+              <text x="36" y="144" fill="#fff" font-weight="700">Item</text>
+              <text x="216" y="144" fill="#fff" font-weight="700">Amount</text>
+              <text x="36" y="180">Menu printing</text>
+              <text x="222" y="180">₹2,400</text>
+              <text x="36" y="212">Table cards</text>
+              <text x="222" y="212">₹1,150</text>
+              <text x="36" y="244">Delivery</text>
+              <text x="232" y="244">₹250</text>
+            </g>
+            <path d="M26 192h248M26 224h248M26 256h248" stroke="#e9e2e0" stroke-width="2" />
+            <text x="36" y="286" font-size="18" font-weight="800">Total</text>
+            <text x="208" y="286" font-size="18" font-weight="800">₹3,800</text>
+            <g class="stp">
+              <g transform="rotate(-16 150 190)">
+                <rect
+                  x="72"
+                  y="150"
+                  width="156"
+                  height="70"
+                  rx="8"
+                  fill="none"
+                  stroke="#1546ff"
+                  stroke-width="7"
+                />
+                <text x="150" y="201" text-anchor="middle" font-size="46" font-weight="800" fill="#1546ff">
+                  PAID
+                </text>
+              </g>
+            </g>
+          </svg>
+          <svg viewBox="0 0 300 400" style="--x: 31%; --y: 3%; --t: -2.5deg; --w: 0.19s">
+            <rect width="300" height="400" fill="#fff" />
+            <text x="26" y="54" font-size="27" font-weight="800" fill="#1a0f0e">Rental agreement</text>
+            <g fill="#ddd3d0">
+              <rect x="26" y="78" width="248" height="8" rx="4" />
+              <rect x="26" y="96" width="236" height="8" rx="4" />
+              <rect x="26" y="114" width="244" height="8" rx="4" />
+              <rect x="26" y="132" width="150" height="8" rx="4" />
+            </g>
+            <path d="M26 232h170" stroke="#1a0f0e" stroke-width="2.5" />
+            <text x="26" y="252" font-size="13" fill="#6b5b58">Tenant signature</text>
+            <path
+              class="sg"
+              d="M36 214c10-46 34-58 34-34 0 28-30 44-22 20 8-22 34-26 36-8s14 10 22-6 14-14 14 0 14 12 24-8 12-6 14 4 14 8 40-10"
+              fill="none"
+              stroke="#1546ff"
+              stroke-width="4.5"
+              stroke-linecap="round"
+            />
+            <g fill="#ddd3d0">
+              <rect x="26" y="286" width="248" height="8" rx="4" />
+              <rect x="26" y="304" width="210" height="8" rx="4" />
+            </g>
+          </svg>
+          <svg viewBox="0 0 300 400" style="--x: 48%; --y: 4%; --t: 3deg; --w: 0.26s">
+            <rect width="300" height="400" fill="#fff" />
+            <text x="26" y="54" font-size="27" font-weight="800" fill="#1a0f0e">Bank statement</text>
+            <g font-size="14" fill="#6b5b58">
+              <text x="26" y="96">Name</text>
+              <text x="26" y="132">Account</text>
+              <text x="26" y="168">Phone</text>
+              <text x="26" y="204">Address</text>
+            </g>
+            <g fill="#1a0f0e">
+              <rect class="bar" style="--w: 1.2s" x="100" y="80" width="130" height="22" />
+              <rect class="bar" style="--w: 1.4s" x="100" y="116" width="168" height="22" />
+              <rect class="bar" style="--w: 1.6s" x="100" y="152" width="112" height="22" />
+              <rect class="bar" style="--w: 1.8s" x="100" y="188" width="174" height="22" />
+            </g>
+            <g fill="#ddd3d0">
+              <rect x="26" y="240" width="248" height="8" rx="4" />
+              <rect x="26" y="258" width="220" height="8" rx="4" />
+              <rect x="26" y="276" width="240" height="8" rx="4" />
+              <rect x="26" y="294" width="180" height="8" rx="4" />
+            </g>
+          </svg>
+          <svg viewBox="0 0 300 400" style="--x: 65%; --y: 12%; --t: 8.5deg; --w: 0.33s">
+            <rect width="300" height="400" fill="#fff" />
+            <text x="26" y="54" font-size="27" font-weight="800" fill="#1a0f0e">Sales, 6 months</text>
+            <rect class="bar" style="--w: 1.5s" x="22" y="78" width="190" height="20" fill="#ffe14d" />
+            <text x="26" y="94" font-size="15" fill="#1a0f0e">Up 38% since the new menu</text>
+            <g fill="#bcd3ff">
+              <rect x="30" y="236" width="32" height="54" />
+              <rect x="72" y="216" width="32" height="74" />
+              <rect x="114" y="224" width="32" height="66" />
+              <rect x="156" y="186" width="32" height="104" />
+              <rect x="198" y="164" width="32" height="126" />
+            </g>
+            <rect x="240" y="128" width="32" height="162" fill="#1546ff" />
+            <path d="M22 292h256" stroke="#1a0f0e" stroke-width="2.5" />
+            <g fill="#ddd3d0">
+              <rect x="26" y="316" width="248" height="8" rx="4" />
+              <rect x="26" y="334" width="200" height="8" rx="4" />
+            </g>
+          </svg>
+          <svg viewBox="0 0 300 400" style="--x: 82%; --y: 27%; --t: 14deg; --w: 0.4s">
+            <rect width="300" height="400" fill="#0b3c5d" />
+            <circle cx="150" cy="170" r="96" fill="#ffd23f" />
+            <path d="M150 74a96 96 0 0 1 0 192z" fill="#ff6b35" />
+            <path d="M96 170h108M150 116v108" stroke="#0b3c5d" stroke-width="10" />
+            <text x="26" y="50" font-size="30" font-weight="800" fill="#fff">Physics notes</text>
+          </svg>
+        </div>
+      </section>
+      <section id="tools" class="wrap">
+        <div class="top">
+          <h2 class="h">Twenty tools, one open file</h2>
+          <label class="srch"
+            ><span data-i="search"></span
+            ><input
+              id="hq"
+              placeholder="Try sign, smaller, Aadhaar"
+              aria-label="Search tools"
+              autocomplete="off"
+          /></label>
+        </div>
+        <div id="dir"></div>
+      </section>
+      <section id="privacy">
+        <div class="wrap">
+          <div>
+            <h2 class="h">Pull the plug and it still works</h2>
+            <p>
+              Once this page has loaded, the work happens on your own computer or phone. Turn off the internet
+              and try an export.
+            </p>
+            <p>
+              One exception: Ask AI sends the text of your file to Google, only when you press Send, and the
+              studio warns you first.
+            </p>
+          </div>
+          <div id="net">
+            <svg viewBox="0 0 420 170" aria-hidden="true">
+              <rect
+                x="4"
+                y="22"
+                width="190"
+                height="122"
+                rx="12"
+                fill="#fff"
+                stroke="#1a0f0e"
+                stroke-width="6"
+              />
+              <rect x="68" y="42" width="62" height="82" fill="#ffd23f" />
+              <path d="M80 62h38M80 76h38M80 90h22" stroke="#1a0f0e" stroke-width="5" />
+              <path d="M-10 158h218" stroke="#1a0f0e" stroke-width="10" stroke-linecap="round" />
+              <path d="M198 84h58" stroke="#1a0f0e" stroke-width="8" />
+              <g class="cut">
+                <path d="M250 56h26a28 28 0 0 1 0 56h-26z" fill="#1a0f0e" />
+                <path d="M300 73h14M300 95h14" stroke="#1a0f0e" stroke-width="7" />
+              </g>
+              <path d="M330 84h90" stroke="#1a0f0e" stroke-width="8" />
+              <rect x="312" y="56" width="26" height="56" rx="6" fill="#1a0f0e" />
+            </svg>
+            <div role="status"><strong id="nett"></strong><span id="nets"></span></div>
+          </div>
+        </div>
+      </section>
+      <section id="faq" class="wrap">
+        <h2 class="h">Good to know</h2>
+        <div>
+          <details open>
+            <summary>Is there a file size limit?</summary>
+            <p>
+              None is set. Your device's memory is the real limit, so a very large scan may be slow on an
+              older phone.
+            </p>
+          </details>
+          <details>
+            <summary>Why can't I select text after compressing?</summary>
+            <p>
+              Balanced and Smallest turn each page into an image. Choose Original when you export to keep the
+              text selectable.
+            </p>
+          </details>
+          <details>
+            <summary>Is redacted text really gone?</summary>
+            <p>
+              Yes. A page with a black box is flattened when you export, so there is no text left under it.
+              Check every page before you send it.
+            </p>
+          </details>
+          <details>
+            <summary>Can I convert Word, Excel or PowerPoint?</summary>
+            <p>
+              That needs the MyPDF converter, a small program that runs on your computer. Without it, save the
+              document as PDF first and drop it in.
+            </p>
+          </details>
+          <details>
+            <summary>What if I lose the password I set?</summary>
+            <p>It can't be recovered, because it is never stored. Keep a copy of the original file.</p>
+          </details>
+        </div>
+      </section>
+      <footer>
+        <div class="wrap">
+          <h2 class="h">Got a PDF to fix?</h2>
+          <button class="pill" data-act="pick">Choose files</button>
+          <div class="b">
+            <span style="margin-right: auto">MyPDF Studio</span><a href="#tools">Tools</a
+            ><a href="#privacy">Privacy</a><a href="#faq">Good to know</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <div id="app" hidden>
+      <header>
+        <button class="logo" data-act="home" aria-label="Back to home" title="Home">
+          <svg viewBox="0 0 28 34" aria-hidden="true">
+            <path d="M0 4a4 4 0 0 1 4-4h14l10 10v20a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z" fill="#fff" />
+            <path d="M18 0l10 10H20a2 2 0 0 1-2-2z" fill="#ffb3ae" />
+            <path
+              d="M7 26V15l7 7 7-7v11"
+              fill="none"
+              stroke="#e5141b"
+              stroke-width="3.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg></button
+        ><input id="name" aria-label="File name" value="Untitled" spellcheck="false" /><button
+          class="ib"
+          id="undo"
+          aria-label="Undo"
+          title="Undo (Ctrl+Z)"
+        ></button
+        ><button class="ib" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"></button
+        ><button id="find" aria-label="Find a tool">
+          <span data-i="search"></span><span class="t">Find a tool</span><kbd>Ctrl K</kbd></button
+        ><button class="ib th" data-act="theme" aria-label="Light or dark" title="Light or dark">
+          <span data-i="sun"></span></button
+        ><button id="export">Export</button>
+      </header>
+      <nav id="rail" aria-label="Tool groups"></nav>
+      <aside id="side">
+        <div id="kit"></div>
+        <div id="panel" class="pan"></div>
+        <div id="where2" role="status"></div>
+      </aside>
+      <main id="desk">
+        <div id="files"></div>
+        <div id="board" aria-label="Pages"></div>
+        <div id="empty" hidden>
+          <div id="eg"></div>
+          <h1 id="et"></h1>
+          <p>PDF, photos, text, Markdown, CSV or HTML. Drop files anywhere on this screen.</p>
+          <div class="cta">
+            <button class="pill" data-act="pick">Choose files</button
+            ><button class="pill gh" data-act="sample">Try a sample</button>
+          </div>
+        </div>
+        <div id="one" hidden>
+          <div id="stage"><canvas id="big"></canvas></div>
+          <nav>
+            <button class="back" data-act="board">All pages</button>
+            <div id="strip"></div>
+            <button class="ib" data-act="prev" aria-label="Previous page"></button><span id="where"></span
+            ><button class="ib" data-act="next" aria-label="Next page"></button>
+          </nav>
+        </div>
+        <div id="cmp" hidden></div>
+        <div id="bar" role="toolbar" aria-label="Selected pages" hidden></div>
+      </main>
+      <div id="pop" class="pan" role="dialog" aria-label="Export" hidden></div>
+    </div>
+    <div id="over" hidden>Let go to add</div>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="pal" aria-label="Find a tool">
+      <input id="q" placeholder="What do you want to do?" autocomplete="off" aria-label="Find a tool" />
+      <div id="hits"></div>
+    </dialog>
+    <dialog id="ask" aria-labelledby="askt">
+      <form method="dialog" class="pan" style="padding: 26px">
+        <h2 id="askt"></h2>
+        <p>Office files are converted on a server. This one file will leave your device.</p>
+        <div class="two">
+          <button class="go alt" value="no">Keep it here</button
+          ><button class="go" value="yes">Send it</button>
+        </div>
+      </form>
+    </dialog>
+    <input
+      type="file"
+      id="pick"
+      multiple
+      hidden
+      accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.txt,.md,.csv,.html,.htm,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+    />
+    <input type="file" id="pick2" hidden accept=".pdf" /><input
+      type="file"
+      id="pick3"
+      hidden
+      accept="image/png,image/jpeg"
+    />
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>
