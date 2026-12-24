@@ -45,6 +45,11 @@ let dirty = false,
   pick = null,
   cmpDoc = null;
 const set = {
+  imgq: 'balanced',
+  imgpg: 'a4',
+  htmlin: '',
+  txtin: '',
+  csvin: '',
   mode: 'text',
   text: 'Reviewed',
   size: 14,
@@ -257,6 +262,12 @@ async function openPdf(name, bytes, password) {
   }
   return { pages: out, lib };
 }
+const IMG_Q = {
+  small: { max: 1100, q: 0.62 },
+  balanced: { max: 1600, q: 0.78 },
+  high: { max: 2400, q: 0.88 },
+  original: { max: Infinity, q: 0.94 },
+};
 async function fromImage(file) {
   let src,
     revoke = null;
@@ -274,10 +285,10 @@ async function fromImage(file) {
     src = await image(revoke);
   }
   try {
-    const w0 = src.naturalWidth || src.width,
+    const preset = IMG_Q[set.imgq] || IMG_Q.balanced,
+      w0 = src.naturalWidth || src.width,
       h0 = src.naturalHeight || src.height,
-      // Cap oversized phone photos cleanly to crisp A4 print resolution so 10 x 4MB photos shrink from 40MB to ~2MB.
-      k0 = Math.min(1, 1600 / Math.max(w0, h0)),
+      k0 = preset.max < Infinity ? Math.min(1, preset.max / Math.max(w0, h0)) : 1,
       c = canvas(w0 * k0, h0 * k0),
       x = c.getContext('2d');
     x.fillStyle = '#fff';
@@ -285,13 +296,14 @@ async function fromImage(file) {
     x.imageSmoothingEnabled = true;
     x.imageSmoothingQuality = 'high';
     x.drawImage(src, 0, 0, c.width, c.height);
-    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.78)),
-      jpg = blob ? await blob.arrayBuffer() : c.toDataURL('image/jpeg', 0.78),
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', preset.q)),
+      jpg = blob ? await blob.arrayBuffer() : c.toDataURL('image/jpeg', preset.q),
       d = await PDFDocument.create(),
       j = await d.embedJpg(jpg),
       land = j.width > j.height,
-      W = land ? 842 : 595,
-      H = land ? 595 : 842,
+      sz = set.imgpg === 'letter' ? [612, 792] : [595, 842],
+      W = set.imgpg === 'fit' ? Math.max(36, Math.round(j.width * 0.75)) : land ? sz[1] : sz[0],
+      H = set.imgpg === 'fit' ? Math.max(36, Math.round(j.height * 0.75)) : land ? sz[0] : sz[1],
       k = Math.min(W / j.width, H / j.height),
       p = d.addPage([W, H]);
     p.drawImage(j, {
@@ -430,6 +442,34 @@ async function add(list) {
   }
 }
 let locked = null;
+function clearWorkspace() {
+  for (const f of files.values()) {
+    try {
+      f.js?.loadingTask?.destroy?.();
+      f.js?.cleanup?.();
+    } catch {}
+  }
+  files.clear();
+  baseCache.clear();
+  held = 0;
+  locked = null;
+  cmpDoc = null;
+  pick = null;
+  sel.clear();
+  anchor = null;
+  past = [];
+  next = [];
+  lastKey = '';
+  popOn = false;
+  dirty = false;
+  S = { pages: [], wm: null, num: null, gray: false, q: 'original', clean: false, pw: '' };
+  view = 'board';
+  if ($('#name')) $('#name').value = 'Untitled';
+  const b = $('#board');
+  if (b) b.innerHTML = '';
+  draw();
+  panel();
+}
 
 /* ---------- Export ---------- */
 async function put(d, pg, font, t, size, x, y, ang, color, op = 1, bold) {
@@ -826,6 +866,85 @@ const sizes = [
 ];
 const T = [
   [
+    'Create',
+    [
+      [
+        'img2pdf',
+        'Images to PDF',
+        'image',
+        'jpg jpeg png webp bmp photo picture convert a4',
+        () =>
+          `<p>Add JPG, PNG or WebP photos. Smart Document shrinks 40 MB photo batches down to ~2–3 MB automatically.</p>` +
+          opts('imgq', [
+            ['balanced', 'Smart Document (Recommended)', '1600px, ~90% smaller'],
+            ['small', 'Compact', '1100px, smallest upload'],
+            ['high', 'HD Print', '2400px photo detail'],
+            ['original', 'Original Pixels', 'Zero downscaling'],
+          ]) +
+          opts(
+            'imgpg',
+            [
+              ['a4', 'A4'],
+              ['letter', 'Letter'],
+              ['fit', 'Fit Image'],
+            ],
+            1,
+          ) +
+          go('pickimg', ic('image') + 'Choose JPG / PNG photos', 'red'),
+      ],
+      [
+        'office2pdf',
+        'Word, PPT & Excel',
+        'file-text',
+        'docx doc pptx ppt xlsx xls powerpoint office convert',
+        () =>
+          `<p>Convert Microsoft Word (.docx), PowerPoint (.pptx) or Excel (.xlsx) decks directly into PDF pages.</p>${go('pickoffice', ic('file-text') + 'Choose Word / PPT / Excel', 'red')}<p>Requires the local MyPDF Python converter (<code style="font-size:13px">start.ps1</code>) or hosted backend URL.</p>`,
+      ],
+      [
+        'html2pdf',
+        'HTML to PDF',
+        'code',
+        'html htm webpage code markup convert',
+        () =>
+          go('pickhtml', ic('code') + 'Upload .html file', 'alt') +
+          `<label for="htmlin">Or paste HTML markup<textarea id="htmlin" placeholder="<h1>Report</h1>&#10;<p>Paste HTML here...</p>">${esc(set.htmlin)}</textarea></label>` +
+          go('mkhtml', 'Convert HTML to PDF', 'red'),
+      ],
+      [
+        'text2pdf',
+        'Text & Markdown',
+        'type',
+        'txt md markdown notes unicode plain text',
+        () =>
+          go('picktxt', ic('file-text') + 'Upload .txt or .md file', 'alt') +
+          `<label for="txtin">Or type / paste text or Markdown<textarea id="txtin" placeholder="# Heading&#10;&#10;Write notes in any script (English, Telugu, Hindi)...">${esc(set.txtin)}</textarea></label>` +
+          go('mktxt', 'Convert Notes to PDF', 'red'),
+      ],
+      [
+        'csv2pdf',
+        'CSV Table to PDF',
+        'table',
+        'csv spreadsheet table data rows',
+        () =>
+          go('pickcsv', ic('table') + 'Upload .csv file', 'alt') +
+          `<label for="csvin">Or paste CSV rows<textarea id="csvin" placeholder="Item,Qty,Amount&#10;Notebook,2,240">${esc(set.csvin)}</textarea></label>` +
+          go('mkcsv', 'Convert CSV to PDF', 'red'),
+      ],
+      [
+        'pdf2other',
+        'PDF to Word / Images',
+        'download',
+        'pdf to jpg png docx markdown csv txt extract convert',
+        () =>
+          `<p>${S.pages.length ? 'Choose an output format to export your open PDF right now:' : 'Open a PDF first, then convert it into JPG, PNG, Markdown, CSV, Text or Word:'}</p>` +
+          `<div class="two">${go('exp_jpg', 'JPG Images', 'alt')}${go('exp_png', 'PNG Images', 'alt')}</div>` +
+          `<div class="two">${go('exp_md', 'Markdown', 'alt')}${go('exp_csv', 'CSV Table', 'alt')}</div>` +
+          `<div class="two">${go('exp_txt', 'Clean Text', 'alt')}${go('exp_docx', 'Word (.docx)', 'alt')}</div>` +
+          (S.pages.length ? '' : go('pick', 'Choose PDF file', 'red')),
+      ],
+    ],
+  ],
+  [
     'Arrange',
     [
       [
@@ -1161,7 +1280,7 @@ function rail() {
   const g = groupOf(tool);
   $('#rail').innerHTML = T.map(
     (x) =>
-      `<button data-group="${x[0]}" aria-pressed="${x === g}">${gl({ Arrange: 'organize', Edit: 'edit', Shrink: 'compress', Protect: 'protect', Read: 'read' }[x[0]])}${x[0]}</button>`,
+      `<button data-group="${x[0]}" aria-pressed="${x === g}">${gl({ Create: 'create', Arrange: 'organize', Edit: 'edit', Shrink: 'compress', Protect: 'protect', Read: 'read' }[x[0]])}${x[0]}</button>`,
   ).join('');
   $('#kit').innerHTML = g[1]
     .map((t) => `<button data-tool="${t[0]}" aria-pressed="${t[0] === tool}">${gl(t[0])}${t[1]}</button>`)
@@ -1197,6 +1316,12 @@ function status() {
     (out ? 'This tool sends text to Google' : 'Your files stay on this device');
 }
 const EMPTY = {
+  img2pdf: 'Drop JPG, PNG or WebP photos',
+  office2pdf: 'Drop Word, PowerPoint or Excel files',
+  html2pdf: 'Drop an .html file or paste HTML in the tool panel',
+  text2pdf: 'Drop .txt / .md notes or write in the tool panel',
+  csv2pdf: 'Drop a .csv file or paste table rows in the tool panel',
+  pdf2other: 'Drop a PDF to export to JPG, Word, Markdown or CSV',
   organize: 'Drop files to merge',
   split: 'Drop a PDF to split',
   sign: 'Drop a PDF to sign',
@@ -1218,13 +1343,12 @@ async function draw() {
   $('#export').disabled = !P.length;
   $('#files').hidden = !P.length;
   $('#files').innerHTML =
-    ids
+    `<div class="fchips">${ids
       .map((id) => {
         const f = files.get(id);
         return `<button data-file="${id}" title="Select its pages"><i style="background:${f.color}"></i><span>${esc(f.name)}</span><small>${P.filter((p) => p.file === id).length}</small></button>`;
       })
-      .join('') +
-    `<button class="add" data-act="pick">${ic('plus')}Add files</button><input type="range" id="zoom" min="110" max="340" value="${zoom}" aria-label="Page size" ${view === 'board' ? '' : 'hidden'}>`;
+      .join('')}</div><div class="factions"><button class="add" data-act="pick">${ic('plus')}Add</button><button class="add" data-act="clearall" title="Close all files">${ic('x')}Clear</button><button class="add m-tool" data-act="togglepanel" title="Show or hide tool options">${ic('sliders')}Tools</button><input type="range" id="zoom" min="110" max="340" value="${zoom}" aria-label="Page size" ${view === 'board' ? '' : 'hidden'}></div>`;
   if (!P.length) view = 'board';
   $('#empty').hidden = !!P.length;
   if (!P.length) {
@@ -1704,6 +1828,44 @@ addEventListener('hashchange', () => {
 });
 const act = {
   pick: () => $('#pick').click(),
+  pickimg: () => $('#pickimg').click(),
+  pickoffice: () => $('#pickoffice').click(),
+  pickhtml: () => $('#pickhtml').click(),
+  picktxt: () => $('#picktxt').click(),
+  pickcsv: () => $('#pickcsv').click(),
+  mkhtml: () => {
+    const val = set.htmlin.trim();
+    if (!val) return say('Paste HTML markup in the box first.');
+    add([new File([val], 'webpage.html', { type: 'text/html' })]);
+  },
+  mktxt: () => {
+    const val = set.txtin.trim();
+    if (!val) return say('Type or paste text/Markdown in the box first.');
+    add([new File([val], 'notes.md', { type: 'text/markdown' })]);
+  },
+  mkcsv: () => {
+    const val = set.csvin.trim();
+    if (!val) return say('Paste CSV rows in the box first.');
+    add([new File([val], 'table.csv', { type: 'text/csv' })]);
+  },
+  clearall: () => {
+    clearWorkspace();
+    say('Workspace cleared. Choose files for your next PDF.');
+  },
+  togglepanel: () => $('#side').classList.toggle('shut'),
+  ...Object.fromEntries(
+    ['jpg', 'png', 'md', 'csv', 'txt', 'docx'].map((fmt) => [
+      `exp_${fmt}`,
+      (btn) => {
+        if (!S.pages.length) {
+          say('Choose a PDF file first.');
+          return $('#pick').click();
+        }
+        set.fmt = fmt;
+        return work(btn, runExport);
+      },
+    ]),
+  ),
   sample: () => {
     if (!S.pages.length) sample();
     go2('studio');
@@ -1867,9 +2029,10 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   const d = b.dataset;
   if (d.home) {
+    if (S.pages.length || locked || cmpDoc) clearWorkspace();
     setTool(d.home);
     go2('studio');
-    if (!S.pages.length) $('#pick').click();
+    if (innerWidth <= 1000 && groupOf(d.home)?.[0] !== 'Create') $('#side').classList.add('shut');
     return;
   }
   if (d.group) {
@@ -1972,7 +2135,7 @@ $('#panel').addEventListener('input', (e) => {
     v = i.value,
     o = i.closest('label')?.querySelector('output');
   if (o) o.textContent = v + (i.dataset.u || '');
-  if (['text', 'size', 'color', 'stamp', 'n', 'ranges', 'lang', 'sigW', 'to'].includes(i.id)) {
+  if (['text', 'size', 'color', 'stamp', 'n', 'ranges', 'lang', 'sigW', 'to', 'htmlin', 'txtin', 'csvin'].includes(i.id)) {
     set[i.id] = v;
     const m = pick && S.pages[cur]?.marks.find((m) => m.id === pick);
     if (m) {
@@ -2053,6 +2216,11 @@ $('#pick').onchange = (e) => {
   add([...e.target.files]);
   e.target.value = '';
 };
+for (const pid of ['#pickimg', '#pickoffice', '#pickhtml', '#picktxt', '#pickcsv'])
+  $(pid).onchange = (e) => {
+    add([...e.target.files]);
+    e.target.value = '';
+  };
 $('#pick3').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -2311,19 +2479,42 @@ $('#one [data-act=prev]').innerHTML = ic('chevron-left');
 $('#one [data-act=next]').innerHTML = ic('chevron-right');
 if (/Mac|iPhone|iPad/.test(navigator.platform)) $('#find kbd').textContent = '⌘ K';
 if (innerWidth <= 1000) $('#side').classList.add('shut');
+let hcat = 'All';
+const renderCats = () => {
+  const c = $('#hcats');
+  if (!c) return;
+  const cats = ['All', ...T.map((g) => g[0])];
+  c.innerHTML = cats
+    .map(
+      (name) =>
+        `<button role="tab" data-cat="${name}" aria-selected="${hcat === name}">${name === 'Create' ? 'Create & Convert' : name}</button>`,
+    )
+    .join('');
+};
+$('#hcats')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cat]');
+  if (!b) return;
+  hcat = b.dataset.cat;
+  renderCats();
+  dir();
+});
 const dir = () => {
   const w = $('#hq').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const groups = hcat === 'All' ? T : T.filter((g) => g[0] === hcat);
   $('#dir').innerHTML =
-    T.map((g) => {
-      const m = g[1].filter((t) =>
-        w.every((k) => (t[1] + ' ' + t[3] + ' ' + D[t[0]]).toLowerCase().includes(k)),
-      );
-      return m.length
-        ? `<div class="grp"><h3>${g[0]}</h3><div>${m.map((t) => `<button class="tl" data-home="${t[0]}">${gl(t[0])}<span><b>${t[1]}</b><small>${D[t[0]]}</small></span></button>`).join('')}</div></div>`
-        : '';
-    }).join('') || '<p>No tool matches. Try merge, sign, smaller or password.</p>';
+    groups
+      .map((g) => {
+        const m = g[1].filter((t) =>
+          w.every((k) => (t[1] + ' ' + t[3] + ' ' + D[t[0]]).toLowerCase().includes(k)),
+        );
+        return m.length
+          ? `<div class="grp"><h3>${g[0] === 'Create' ? 'Create & Convert' : g[0]}</h3><div>${m.map((t) => `<button class="tl" data-home="${t[0]}">${gl(t[0])}<span><b>${t[1]}</b><small>${D[t[0]]}</small></span></button>`).join('')}</div></div>`
+          : '';
+      })
+      .join('') || '<p>No tool matches. Try jpg, ppt, html, merge, sign, smaller or password.</p>';
 };
 $('#hq').oninput = dir;
+renderCats();
 dir();
 const net = () => {
   const on = navigator.onLine;

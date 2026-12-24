@@ -6,6 +6,38 @@ const sh = (x, y, w, h) => `<rect class="s" x="${x}" y="${y}" width="${w}" heigh
   pgl = sh(14, 5, 36, 50),
   disc = (s) => `<circle class="r" cx="47" cy="47" r="13"/>${s}`;
 const G = {
+  create:
+    pgl +
+    ln([21, 14, 22], [21, 21, 14]) +
+    an('scale(1.1)', disc('<path class="w" d="M47 41v12M41 47h12"/>')),
+  img2pdf:
+    sh(8, 12, 34, 40) +
+    '<circle class="r" cx="20" cy="24" r="4"/>' +
+    an(
+      'translate(4px,-2px)',
+      '<path class="rs" d="M12 44l9-10 6 6 5-5 6 9"/>' +
+        sh(28, 8, 28, 36) +
+        ln([34, 18, 16], [34, 25, 16]),
+    ),
+  office2pdf:
+    an('translate(-3px,0)', sh(8, 10, 28, 42) + '<path class="rs" d="M15 24l4 10 3-6 3 6 4-10"/>') +
+    an('translate(4px,2px)', sh(28, 14, 28, 42) + ln([34, 24, 16], [34, 31, 16], [34, 38, 10])),
+  html2pdf:
+    pgl +
+    an('scale(1.08)', '<path class="rs" d="M25 26l-5 5 5 5M39 26l5 5-5 5M34 23l-4 16"/>'),
+  text2pdf:
+    pgl +
+    ln([21, 16, 22], [21, 23, 22], [21, 30, 16]) +
+    an('translate(3px,-2px)', '<path class="rs" d="M22 44h20M32 36v14"/>'),
+  csv2pdf:
+    pgl +
+    an(
+      'translate(0,-2px)',
+      '<path class="rs" d="M19 20h26v24H19zM19 28h26M19 36h26M29 20v24"/>',
+    ),
+  pdf2other:
+    an('translate(-4px,0)', sh(8, 10, 28, 42) + ln([14, 20, 16], [14, 27, 16])) +
+    an('translate(4px,0)', disc('<path class="w" d="M42 47h10M48 43l4 4-4 4"/>')),
   organize:
     an('translate(-5px,-3px)', sh(8, 6, 30, 42)) +
     an(
@@ -111,6 +143,12 @@ const G = {
 };
 export const gl = (id) => `<svg class="g" viewBox="0 0 64 64" aria-hidden="true">${G[id]}</svg>`;
 export const D = {
+  img2pdf: 'Combine JPG, PNG or WebP photos cleanly without bloat',
+  office2pdf: 'Convert Word, PowerPoint or Excel decks to PDF',
+  html2pdf: 'Turn .html files or pasted markup into PDF',
+  text2pdf: 'Turn Markdown or plain text notes into PDF',
+  csv2pdf: 'Format CSV rows into clean PDF tables',
+  pdf2other: 'Export PDF pages to JPG, PNG, Word, Markdown or CSV',
   organize: 'Join files and drag pages into order',
   split: 'Cut one file into several',
   rotate: 'Turn sideways pages upright',

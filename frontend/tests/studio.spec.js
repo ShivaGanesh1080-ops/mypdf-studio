@@ -287,3 +287,36 @@ test('compresses 10 large ~4MB high-res photos far below raw upload size', async
   expect(out.bytes.length).toBeLessThan(8 * 1024 * 1024);
   expect((await PDFDocument.load(out.bytes)).getPageCount()).toBe(10);
 });
+
+test('shows Create & Convert tools (JPG, Word/PPT/Excel, HTML, MD/TXT, CSV) and converts HTML to PDF', async ({
+  page,
+}) => {
+  await expect(page.locator('#dir')).toContainText('Images to PDF');
+  await expect(page.locator('#dir')).toContainText('Word, PPT & Excel');
+  await expect(page.locator('#dir')).toContainText('HTML to PDF');
+  await expect(page.locator('#dir')).toContainText('Text & Markdown');
+  await expect(page.locator('#dir')).toContainText('CSV Table to PDF');
+  await expect(page.locator('#dir')).toContainText('PDF to Word / Images');
+
+  await page.click('#hcats [data-cat="Create"]');
+  await expect(page.locator('#dir .tl')).toHaveCount(6);
+
+  await page.click('[data-home="html2pdf"]');
+  await expect(page.locator('#app')).toBeVisible();
+  await page.fill('#htmlin', '<h1>Hello Studio</h1><p>Direct HTML conversion.</p>');
+  await page.click('[data-act="mkhtml"]');
+  await expect(page.locator('.pg')).toHaveCount(1);
+  const txt = (await exported(page, 'txt')).bytes.toString();
+  expect(txt).toContain('Hello Studio');
+});
+
+test('going back home and picking another tool clears the previous PDF', async ({ page }) => {
+  await add(page, file('first.pdf', await pdf(2, () => 'First document')));
+  await expect(page.locator('.pg')).toHaveCount(2);
+  await page.click('#app [data-act="home"]');
+  await expect(page.locator('#home')).toBeVisible();
+  await page.click('#dir [data-home="split"]');
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('.pg')).toHaveCount(0);
+  await expect(page.locator('#empty')).toBeVisible();
+});

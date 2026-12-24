@@ -199,16 +199,17 @@
       </section>
       <section id="tools" class="wrap">
         <div class="top">
-          <h2 class="h">Twenty tools, one open file</h2>
+          <h2 class="h">Twenty-six tools, one studio desk</h2>
           <label class="srch"
             ><span data-i="search"></span
             ><input
               id="hq"
-              placeholder="Try sign, smaller, Aadhaar"
+              placeholder="Try jpg, ppt, html, sign, smaller"
               aria-label="Search tools"
               autocomplete="off"
           /></label>
         </div>
+        <div id="hcats" class="chips" role="tablist" aria-label="Tool categories"></div>
         <div id="dir"></div>
       </section>
       <section id="privacy">
@@ -383,7 +384,23 @@
       id="pick3"
       hidden
       accept="image/png,image/jpeg"
-    />
+    /><input
+      type="file"
+      id="pickimg"
+      multiple
+      hidden
+      accept="image/jpeg,image/png,image/webp,image/bmp,image/gif"
+    /><input
+      type="file"
+      id="pickoffice"
+      hidden
+      accept=".doc,.docx,.ppt,.pptx,.xls,.xlsx"
+    /><input type="file" id="pickhtml" hidden accept=".html,.htm" /><input
+      type="file"
+      id="picktxt"
+      hidden
+      accept=".txt,.text,.md,.markdown"
+    /><input type="file" id="pickcsv" hidden accept=".csv" />
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

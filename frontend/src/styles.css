@@ -380,7 +380,34 @@ h1 {
   margin-bottom: clamp(26px, 4vw, 52px);
 }
 #tools .h {
-  max-width: 13ch;
+  max-width: 14ch;
+}
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 18px;
+  scrollbar-width: none;
+}
+.chips::-webkit-scrollbar {
+  display: none;
+}
+.chips button {
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--fill);
+  font-weight: 600;
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+.chips button:hover {
+  background: var(--line);
+}
+.chips button[aria-selected='true'] {
+  background: var(--red);
+  color: #fff;
 }
 .srch {
   display: flex;
@@ -449,10 +476,35 @@ h1 {
 @media (max-width: 760px) {
   .grp {
     grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 18px;
+  }
+  .grp > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .tl {
-    padding: 9px 12px;
+    margin-left: 0;
+    padding: 10px;
+    gap: 10px;
+    flex-direction: column;
+    align-items: flex-start;
+    background: var(--fill);
+    border-radius: 16px;
+  }
+  .tl .g {
+    width: 44px;
+    height: 44px;
+  }
+  .tl b {
+    font-size: 15px;
+  }
+  .tl small {
+    font-size: 12.5px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 }
 #privacy {
@@ -672,6 +724,12 @@ footer a:hover {
   gap: 4px;
   padding: 12px 8px;
   overflow: auto;
+  scrollbar-width: none;
+}
+#rail::-webkit-scrollbar,
+#kit::-webkit-scrollbar,
+#strip::-webkit-scrollbar {
+  display: none;
 }
 #rail button {
   width: 68px;
@@ -708,6 +766,7 @@ footer a:hover {
   gap: 6px;
   padding: 14px 14px 12px;
   border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
 }
 #kit button {
   display: grid;
@@ -999,23 +1058,42 @@ dd {
 }
 #files {
   display: flex;
+  gap: 10px;
+  padding: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+}
+.fchips {
+  display: flex;
   gap: 8px;
-  padding: 14px 22px;
   overflow-x: auto;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  scrollbar-width: none;
+}
+.fchips::-webkit-scrollbar {
+  display: none;
+}
+.factions {
+  display: flex;
+  gap: 6px;
   align-items: center;
   flex: none;
 }
 #files button {
   flex: none;
-  height: 42px;
-  border-radius: 21px;
-  padding: 0 16px;
+  height: 40px;
+  border-radius: 20px;
+  padding: 0 14px;
   background: var(--bg);
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
   font-weight: 600;
-  max-width: 250px;
+  font-size: 14px;
+  max-width: 220px;
 }
 #files button span {
   overflow: hidden;
@@ -1023,23 +1101,26 @@ dd {
   white-space: nowrap;
 }
 #files i {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   border-radius: 3px;
   flex: none;
 }
 #files small {
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--soft);
 }
 #files .add {
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--field);
 }
+.m-tool {
+  display: none !important;
+}
 #zoom {
-  margin-left: auto;
+  margin-left: 4px;
   flex: none;
-  width: 120px;
+  width: 110px;
   accent-color: var(--ink);
 }
 #board {
@@ -1318,30 +1399,35 @@ dd {
 }
 @media (max-width: 1000px) {
   #app {
-    grid-template: 60px minmax(0, 1fr) auto auto/minmax(0, 1fr);
+    grid-template: 58px minmax(0, 1fr) auto auto/minmax(0, 1fr);
     grid-template-areas: 'top' 'desk' 'side' 'rail';
   }
   #rail {
-    flex-direction: row;
-    justify-content: space-around;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
     border: 0;
     border-top: 1px solid var(--line);
-    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+    padding: 4px 6px max(6px, env(safe-area-inset-bottom));
+    overflow: visible;
   }
   #rail button {
-    height: 62px;
-    width: 64px;
-    gap: 3px;
+    height: 54px;
+    width: 100%;
+    border-radius: 12px;
+    font-size: 11px;
+    gap: 2px;
   }
   #rail .g {
-    width: 30px;
-    height: 30px;
+    width: 24px;
+    height: 24px;
   }
   #side {
-    max-height: 46vh;
+    max-height: 44vh;
     border: 0;
-    border-radius: 22px 22px 0 0;
-    box-shadow: 0 -8px 30px #1a0f0e1f;
+    border-top: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -10px 28px #1a0f0e22;
     overflow: hidden auto;
   }
   #side.shut {
@@ -1352,34 +1438,41 @@ dd {
     flex: none;
     overflow-x: auto;
     padding: 10px 12px;
+    gap: 6px;
   }
   #kit button {
     flex: none;
-    width: 84px;
-    padding: 6px 2px;
+    width: 78px;
+    padding: 6px 4px;
+    font-size: 12px;
   }
   #kit .g {
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
   }
   #panel {
     overflow: visible;
     flex: none;
-    padding: 16px 18px;
+    padding: 14px 16px 18px;
   }
   #panel .hd .ib {
     display: grid;
   }
   #where2 {
-    padding: 9px 18px;
+    padding: 9px 16px;
+    font-size: 13px;
   }
   #board {
-    padding: 6px 18px 90px;
-    gap: 22px 16px;
-    --z: 150px;
+    padding: 8px 14px 76px;
+    gap: 18px 12px;
+    --z: 146px;
   }
   #files {
-    padding: 10px 16px;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .m-tool {
+    display: flex !important;
   }
   #zoom {
     display: none;
@@ -1397,27 +1490,38 @@ dd {
   }
   #find {
     padding: 0;
-    width: 42px;
+    width: 40px;
+    height: 40px;
     justify-content: center;
     flex: none;
   }
   #name {
     flex: 1;
     width: auto;
-    padding: 0 14px;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 14px;
   }
   #app header {
-    padding: 0 10px 0 14px;
-    gap: 0;
+    padding: 0 8px 0 10px;
+    gap: 2px;
   }
   #app .logo {
-    margin-right: 10px;
+    margin-right: 6px;
   }
   #export {
-    padding: 0 18px;
+    height: 38px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+  #files button {
+    height: 36px;
+    padding: 0 11px;
+    font-size: 13px;
+    max-width: 156px;
   }
   #board {
-    --z: 104px !important;
+    --z: 132px !important;
   }
   #one nav {
     padding: 4px 10px 8px;
