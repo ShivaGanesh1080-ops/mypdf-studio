@@ -289,14 +289,14 @@ ${docText.substring(0, 45000)}`;
       )}
 
       {/* Main Container */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-xs transition-colors duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 lg:p-8 shadow-xs transition-colors duration-200">
         
         {/* Document Selector */}
-        <div className="mb-6 pb-6 border-b border-slate-100 dark:border-slate-800">
+        <div className="mb-5 pb-5 border-b border-slate-100 dark:border-slate-800">
           <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Upload Document to Analyze</label>
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-all">
-              <Upload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+              <Upload className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
               <span>{file ? 'Change PDF' : 'Select PDF Document'}</span>
               <input type="file" accept=".pdf" onChange={handleFileUpload} className="hidden" />
             </label>
@@ -306,11 +306,11 @@ ${docText.substring(0, 45000)}`;
           </div>
         </div>
 
-        {/* Sub Navigation */}
-        <div className="flex items-center gap-2 mb-6 border-b border-slate-200 dark:border-slate-800 pb-3">
+        {/* Sub Navigation (Scrollable single-row strip on narrow phones) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-6 border-b border-slate-200 dark:border-slate-800 pb-3">
           <button
             onClick={() => setActiveSubTab('summary')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold cursor-pointer ${
               activeSubTab === 'summary'
                 ? 'bg-purple-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -322,7 +322,7 @@ ${docText.substring(0, 45000)}`;
 
           <button
             onClick={() => setActiveSubTab('chat')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold cursor-pointer ${
               activeSubTab === 'chat'
                 ? 'bg-purple-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -334,19 +334,19 @@ ${docText.substring(0, 45000)}`;
 
           <button
             onClick={() => setActiveSubTab('tables')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold cursor-pointer ${
               activeSubTab === 'tables'
                 ? 'bg-purple-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <Table className="w-4 h-4" />
-            <span>Table & Data Extractor</span>
+            <span>Table &amp; Data Extractor</span>
           </button>
 
           <button
             onClick={() => setActiveSubTab('translate')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold cursor-pointer ${
               activeSubTab === 'translate'
                 ? 'bg-purple-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -485,12 +485,12 @@ ${docText.substring(0, 45000)}`;
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder={file ? 'Ask a question about this PDF...' : 'Please upload a PDF first...'}
                 disabled={!file || loading}
-                className="flex-1 px-4 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="flex-1 min-h-[42px] px-4 py-2.5 text-sm sm:text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
               />
               <button
                 type="submit"
                 disabled={!file || !question.trim() || loading}
-                className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-purple-200 dark:shadow-purple-950/40 disabled:opacity-50 cursor-pointer transition-all active:scale-95"
+                className="min-h-[42px] px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-purple-200 dark:shadow-purple-950/40 disabled:opacity-50 cursor-pointer shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Ask</span>

@@ -226,14 +226,14 @@ export default function VisualStudio({ incomingFile, onConsumeIncomingFile }) {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => handleRotateAll(90)}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95 transition-all"
+              className="px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <RotateCw className="w-3.5 h-3.5" />
               <span>Rotate All 90°</span>
             </button>
             <button
               onClick={handleResetAll}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95 transition-all"
+              className="px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Reset</span>
@@ -241,10 +241,10 @@ export default function VisualStudio({ incomingFile, onConsumeIncomingFile }) {
             <button
               onClick={handleExport}
               disabled={exporting}
-              className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-red-200 dark:shadow-red-950/40 cursor-pointer disabled:opacity-50 active:scale-95 transition-all"
+              className="w-full sm:w-auto px-4 py-2 min-h-[42px] rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm shadow-red-200 dark:shadow-red-950/40 cursor-pointer disabled:opacity-50"
             >
               {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              <span>Export PDF ({activeCount} pages)</span>
+              <span className="tabular-nums">Export PDF ({activeCount} pages)</span>
             </button>
           </div>
         )}
@@ -330,39 +330,41 @@ export default function VisualStudio({ incomingFile, onConsumeIncomingFile }) {
 
       {/* Page Thumbnails Grid */}
       {pages.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4">
           {pages.map((p, idx) => (
             <div
               key={p.id}
-              className={`bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-200 p-3 flex flex-col justify-between shadow-xs interactive-card ${
+              className={`bg-white dark:bg-slate-900 rounded-2xl border p-2.5 sm:p-3 flex flex-col justify-between shadow-xs interactive-card ${
                 p.included
                   ? 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 hover:shadow-lg'
                   : 'border-red-200 dark:border-red-900/60 bg-red-50/20 dark:bg-red-950/20 opacity-60'
               }`}
             >
               {/* Card top toolbar */}
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between gap-1 mb-2">
                 <span
-                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md ${
+                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md tabular-nums truncate ${
                     p.included
                       ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                       : 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-400'
                   }`}
                 >
-                  Page {idx + 1} {p.pageNumber !== idx + 1 && `(Orig #${p.pageNumber})`}
+                  P{idx + 1} {p.pageNumber !== idx + 1 && `(#${p.pageNumber})`}
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     onClick={() => handleRotate(idx, 90)}
                     title="Rotate 90° Clockwise"
-                    className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    aria-label={`Rotate page ${idx + 1}`}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     <RotateCw className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => handleToggleInclude(idx)}
                     title={p.included ? 'Exclude this page' : 'Include this page'}
-                    className={`p-1 rounded-md transition-colors cursor-pointer ${
+                    aria-label={p.included ? `Exclude page ${idx + 1}` : `Include page ${idx + 1}`}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer ${
                       p.included
                         ? 'text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
                         : 'text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-950/60'
@@ -408,27 +410,30 @@ export default function VisualStudio({ incomingFile, onConsumeIncomingFile }) {
               </div>
 
               {/* Bottom reorder controls */}
-              <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="grid grid-cols-3 gap-1 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   disabled={idx === 0}
                   onClick={() => handleMove(idx, idx - 1)}
-                  className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer"
+                  className="h-9 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 flex items-center justify-center disabled:opacity-25 cursor-pointer"
                   title="Move page left"
+                  aria-label={`Move page ${idx + 1} earlier`}
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={() => handleDuplicate(idx)}
-                  className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                  className="h-9 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer"
                   title="Duplicate this page"
+                  aria-label={`Duplicate page ${idx + 1}`}
                 >
                   <Copy className="w-3.5 h-3.5" />
                 </button>
                 <button
                   disabled={idx === pages.length - 1}
                   onClick={() => handleMove(idx, idx + 1)}
-                  className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer"
+                  className="h-9 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 flex items-center justify-center disabled:opacity-25 cursor-pointer"
                   title="Move page right"
+                  aria-label={`Move page ${idx + 1} later`}
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>

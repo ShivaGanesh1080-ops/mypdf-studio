@@ -115,21 +115,69 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   animation: pulseGlow 2.5s infinite;
 }
 
-/* Modern Card Hover Dynamics */
+/* Typography smoothing, image hairline containment & safe-area helpers */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+img:not([data-raw]) {
+  outline: 1px solid rgba(0, 0, 0, 0.08);
+  outline-offset: -1px;
+}
+
+.dark img:not([data-raw]) {
+  outline-color: rgba(255, 255, 255, 0.1);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.text-pretty {
+  text-wrap: pretty;
+}
+
+/* Modern Card Hover Dynamics (explicit compositor properties, never `all`) */
 .interactive-card {
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-property: transform, box-shadow, border-color;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 .interactive-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.09);
 }
 .interactive-card:active {
-  transform: translateY(-1px) scale(0.99);
+  transform: translateY(0) scale(0.99);
 }
 
 /* Button micro-interactions */
+button {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
 button:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interactive-card,
+  .interactive-card:hover,
+  button,
+  button:active {
+    transition-duration: 1ms !important;
+    transform: none !important;
+  }
 }
 
 /* Glassmorphism styling */

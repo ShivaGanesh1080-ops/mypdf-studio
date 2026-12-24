@@ -374,39 +374,187 @@ export async function clientPdfToImages(file, format = 'png', dpi = 150) {
 /**
  * Convert Images (JPG, PNG, WebP) to PDF in browser RAM.
  */
-export async function clientImagesToPdf(files, pageSize = 'fit', orientation = 'auto', margin = 0) {
+export const IMAGE_TO_PDF_PRESETS = {
+  compact: {
+    id: 'compact',
+    label: 'Compact',
+    description: 'Smallest size (~95% smaller)',
+    maxDim: 1100,
+    jpegQuality: 0.60,
+  },
+  balanced: {
+    id: 'balanced',
+    label: 'Smart Document',
+    description: 'Crisp scans & ~90% smaller size',
+    maxDim: 1600,
+    jpegQuality: 0.76,
+  },
+  high: {
+    id: 'high',
+    label: 'HD Print',
+    description: 'High clarity for printing',
+    maxDim: 2400,
+    jpegQuality: 0.88,
+  },
+  original: {
+    id: 'original',
+    label: 'Original',
+    description: 'Lossless raw bytes (largest file)',
+    maxDim: Infinity,
+    jpegQuality: 1.0,
+  },
+};
+
+async function decodeImageSource(blob) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close?.(),
+      };
+    } catch (_) {
+      try {
+        const bitmap = await createImageBitmap(blob);
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          cleanup: () => bitmap.close?.(),
+        };
+      } catch (_err) {
+        // Fall through to HTMLImageElement
+      }
+    }
+  }
+
+  return await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      resolve({
+        source: img,
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        cleanup: () => URL.revokeObjectURL(url),
+      });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Failed to decode image file.'));
+    };
+    img.src = url;
+  });
+}
+
+async function canvasToJpegArrayBuffer(canvas, quality) {
+  if (typeof canvas.toBlob === 'function') {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (blob) return await blob.arrayBuffer();
+  }
+  const jpegDataUrl = canvas.toDataURL('image/jpeg', quality);
+  return dataUrlToUint8Array(jpegDataUrl).buffer;
+}
+
+export async function clientImagesToPdf(
+  files,
+  pageSize = 'a4',
+  orientation = 'auto',
+  margin = 15,
+  imageQuality = 'balanced',
+  onProgress = null
+) {
   const pdfDoc = await PDFDocument.create();
+  const preset = IMAGE_TO_PDF_PRESETS[imageQuality] || IMAGE_TO_PDF_PRESETS.balanced;
+  const shouldCompress = preset.maxDim < Infinity;
 
   const standardSizes = {
     a4: [595.28, 841.89],
     letter: [612.0, 792.0],
   };
 
-  for (const file of files) {
-    const arrayBuffer = await file.arrayBuffer();
-    let embeddedImg;
+  let originalSize = 0;
 
-    if (file.type === 'image/png') {
-      embeddedImg = await pdfDoc.embedPng(arrayBuffer);
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const arrayBuffer = await file.arrayBuffer();
+    originalSize += typeof file.size === 'number' ? file.size : arrayBuffer.byteLength;
+
+    let embeddedImg;
+    const isPng = file.type === 'image/png' || /\.png$/i.test(file.name || '');
+
+    if (!shouldCompress || typeof document === 'undefined') {
+      // Lossless raw bytes mode (or headless test fallback without DOM Canvas)
+      if (isPng) {
+        embeddedImg = await pdfDoc.embedPng(arrayBuffer);
+      } else {
+        try {
+          embeddedImg = await pdfDoc.embedJpg(arrayBuffer);
+        } catch (_) {
+          const decoded = await decodeImageSource(new Blob([arrayBuffer], { type: file.type || 'image/*' }));
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = decoded.width;
+            canvas.height = decoded.height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(decoded.source, 0, 0);
+            const jpgBuffer = await canvasToJpegArrayBuffer(canvas, 0.94);
+            embeddedImg = await pdfDoc.embedJpg(jpgBuffer);
+          } finally {
+            decoded.cleanup();
+          }
+        }
+      }
     } else {
-      // JPEG or convert via canvas
+      // Smart downscale + re-encode via HTML5 Canvas with white backdrop & EXIF normalization
+      const blob = new Blob([arrayBuffer], { type: file.type || 'application/octet-stream' });
+      const decoded = await decodeImageSource(blob);
       try {
-        embeddedImg = await pdfDoc.embedJpg(arrayBuffer);
-      } catch (_) {
-        // Fallback for WebP / other formats via HTML5 Canvas
-        const bitmap = await createImageBitmap(new Blob([arrayBuffer]));
-        const canvas = document.createElement('canvas');
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(bitmap, 0, 0);
-        const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.92);
-        const base64Data = jpegDataUrl.split(',')[1];
-        const binaryStr = atob(base64Data);
-        const len = binaryStr.length;
-        const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) bytes[i] = binaryStr.charCodeAt(i);
-        embeddedImg = await pdfDoc.embedJpg(bytes.buffer);
+        const srcW = Math.max(1, decoded.width);
+        const srcH = Math.max(1, decoded.height);
+        const longestEdge = Math.max(srcW, srcH);
+
+        // Preserve already-small crisp PNG diagrams (< 150 KB & already within maxDim) without JPEG artifacts
+        if (isPng && arrayBuffer.byteLength <= 150 * 1024 && longestEdge <= preset.maxDim) {
+          embeddedImg = await pdfDoc.embedPng(arrayBuffer);
+        } else {
+          const scale = longestEdge > preset.maxDim ? preset.maxDim / longestEdge : 1;
+          const targetW = Math.max(1, Math.round(srcW * scale));
+          const targetH = Math.max(1, Math.round(srcH * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, targetW, targetH);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(decoded.source, 0, 0, targetW, targetH);
+
+          const jpgBuffer = await canvasToJpegArrayBuffer(canvas, preset.jpegQuality);
+          // For modest JPEGs already smaller than re-encoded buffer & not downscaled, use smallest valid buffer
+          if (
+            !isPng &&
+            scale === 1 &&
+            jpgBuffer.byteLength >= arrayBuffer.byteLength &&
+            (file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name || ''))
+          ) {
+            try {
+              embeddedImg = await pdfDoc.embedJpg(jpgBuffer.byteLength <= arrayBuffer.byteLength ? jpgBuffer : arrayBuffer);
+            } catch (_) {
+              embeddedImg = await pdfDoc.embedJpg(jpgBuffer);
+            }
+          } else {
+            embeddedImg = await pdfDoc.embedJpg(jpgBuffer);
+          }
+        }
+      } finally {
+        decoded.cleanup();
       }
     }
 
@@ -432,16 +580,35 @@ export async function clientImagesToPdf(files, pageSize = 'fit', orientation = '
       const page = pdfDoc.addPage([pw, ph]);
       page.drawImage(embeddedImg, { x, y, width: drawW, height: drawH });
     } else {
-      // 'fit': page size matches image exactly + margins
-      const pw = imgW + 2 * margin;
-      const ph = imgH + 2 * margin;
+      // 'fit': convert pixel dimensions to physical PDF points (72/96 = 0.75) for realistic document sizing
+      const drawW = Math.max(36, Math.round(imgW * 0.75));
+      const drawH = Math.max(36, Math.round(imgH * 0.75));
+      const pw = drawW + 2 * margin;
+      const ph = drawH + 2 * margin;
       const page = pdfDoc.addPage([pw, ph]);
-      page.drawImage(embeddedImg, { x: margin, y: margin, width: imgW, height: imgH });
+      page.drawImage(embeddedImg, { x: margin, y: margin, width: drawW, height: drawH });
+    }
+
+    if (typeof onProgress === 'function') {
+      onProgress(i + 1, files.length);
+      await new Promise((r) => setTimeout(r, 0));
     }
   }
 
-  const pdfBytes = await pdfDoc.save();
-  return new Blob([pdfBytes], { type: 'application/pdf' });
+  const pdfBytes = await pdfDoc.save({ useObjectStreams: true });
+  const finalSize = pdfBytes.byteLength;
+  const reductionRatio =
+    originalSize > 0
+      ? Math.round(((originalSize - finalSize) / originalSize) * 1000) / 10
+      : 0;
+
+  return {
+    blob: new Blob([pdfBytes], { type: 'application/pdf' }),
+    originalSize,
+    finalSize,
+    reductionRatio,
+    pageCount: pdfDoc.getPageCount(),
+  };
 }
 
 function parseHexRgb(colorHex, fallback = [0.25, 0.25, 0.25]) {

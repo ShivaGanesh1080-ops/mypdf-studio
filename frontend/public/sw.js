@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mypdf-studio-v2.4';
+const CACHE_NAME = 'mypdf-studio-v2.5';
 
 const PRECACHE_ASSETS = [
   '/',

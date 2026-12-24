@@ -257,12 +257,12 @@ export default function PdfPreview({
                 type="button"
                 onClick={() => goToPage(pageNum - 1)}
                 disabled={pageNum <= 1}
-                className="p-1 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
                 title="Previous page"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
-              <form onSubmit={handlePageInputSubmit} className="flex items-center gap-1 px-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+              <form onSubmit={handlePageInputSubmit} className="flex items-center gap-1 px-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
                 <input
                   type="text"
                   value={pageInput}
@@ -277,7 +277,7 @@ export default function PdfPreview({
                 type="button"
                 onClick={() => goToPage(pageNum + 1)}
                 disabled={pageNum >= numPages}
-                className="p-1 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
                 title="Next page"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -290,7 +290,7 @@ export default function PdfPreview({
                 type="button"
                 onClick={() => adjustZoom(-0.15)}
                 disabled={scale <= 0.5}
-                className="p-1 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
                 title="Zoom out"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
@@ -298,7 +298,7 @@ export default function PdfPreview({
               <button
                 type="button"
                 onClick={() => setScale(1.1)}
-                className="px-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums cursor-pointer"
+                className="px-1.5 h-8 text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums cursor-pointer"
                 title="Reset zoom"
               >
                 {Math.round(scale * 100)}%
@@ -307,7 +307,7 @@ export default function PdfPreview({
                 type="button"
                 onClick={() => adjustZoom(0.15)}
                 disabled={scale >= 2.4}
-                className="p-1 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
                 title="Zoom in"
               >
                 <ZoomIn className="w-3.5 h-3.5" />

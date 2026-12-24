@@ -12,6 +12,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('core');
   const [activeCoreToolId, setActiveCoreToolId] = useState('merge');
   const [activeConverterMode, setActiveConverterMode] = useState('img2pdf');
+  const [hubResetSignal, setHubResetSignal] = useState(0);
+  const [commandSelectionSignal, setCommandSelectionSignal] = useState(0);
   const [chainedCoreFile, setChainedCoreFile] = useState(null);
   const [chainedVisualFile, setChainedVisualFile] = useState(null);
   const [chainedOcrFile, setChainedOcrFile] = useState(null);
@@ -114,7 +116,10 @@ export default function App() {
 
     // Check backend health
     fetch('/api/health')
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error('offline');
+        return res.json();
+      })
       .then(() => setBackendHealthy(true))
       .catch(() => setBackendHealthy(false));
   }, []);
@@ -125,9 +130,11 @@ export default function App() {
     }
     if (action.toolId) {
       setActiveCoreToolId(action.toolId);
+      setCommandSelectionSignal((n) => n + 1);
     }
     if (action.converterType) {
       setActiveConverterMode(action.converterType);
+      setCommandSelectionSignal((n) => n + 1);
     }
   };
 
@@ -157,6 +164,7 @@ export default function App() {
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        onResetCurrentTab={() => setHubResetSignal((n) => n + 1)}
         apiKey={apiKey}
         setApiKey={setApiKey}
         backendHealthy={backendHealthy}
@@ -169,7 +177,7 @@ export default function App() {
       />
 
       {/* Main Content Area with Smooth Tab Transitions */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-7">
         <div key={activeTab} className="animate-fade-in-up">
           {activeTab === 'core' && (
             <CoreTools 
@@ -179,6 +187,8 @@ export default function App() {
               incomingFile={chainedCoreFile}
               onConsumeIncomingFile={() => setChainedCoreFile(null)}
               onChainToTab={handleChainToTab}
+              hubResetSignal={hubResetSignal}
+              commandSelectionSignal={commandSelectionSignal}
             />
           )}
           {activeTab === 'visual' && (
@@ -194,6 +204,8 @@ export default function App() {
               onConverterModeChange={setActiveConverterMode}
               onChainToCore={handleChainToCore}
               onChainToTab={handleChainToTab}
+              hubResetSignal={hubResetSignal}
+              commandSelectionSignal={commandSelectionSignal}
             />
           )}
           {activeTab === 'ocr' && (
@@ -222,8 +234,8 @@ export default function App() {
         onSelectAction={handleCommandPaletteSelect}
       />
 
-      {/* Modern High-End Footer */}
-      <footer className="bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-white/10 mt-auto py-8 transition-colors duration-200">
+      {/* Modern High-End Footer (Extra bottom spacing on mobile for bottom nav bar) */}
+      <footer className="bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-white/10 mt-auto pt-8 pb-24 lg:pb-8 transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 pb-8 border-b border-slate-100 dark:border-white/10 text-xs">

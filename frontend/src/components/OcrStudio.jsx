@@ -191,7 +191,7 @@ export default function OcrStudio({ incomingFile, onConsumeIncomingFile }) {
             <button
               onClick={handleRunOcr}
               disabled={loading || !file}
-              className="mt-4 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-md shadow-red-200 dark:shadow-red-950/40 disabled:opacity-50 transition-all cursor-pointer"
+              className="mt-4 w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-md shadow-red-200 dark:shadow-red-950/40 disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <>
@@ -226,7 +226,7 @@ export default function OcrStudio({ incomingFile, onConsumeIncomingFile }) {
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-red-600" />
                 {progressStatus || 'Running Optical Character Recognition...'}
               </span>
-              <span className="font-bold text-red-600 dark:text-red-400">{progressPercent}%</span>
+              <span className="font-bold text-red-600 dark:text-red-400 tabular-nums">{progressPercent}%</span>
             </div>
             <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
               <div 
