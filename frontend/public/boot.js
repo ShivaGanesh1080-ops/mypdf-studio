@@ -3,4 +3,5 @@ try {
   const t = localStorage.getItem('mypdf_theme');
   if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
 } catch {}
-if (location.hash === '#studio') document.documentElement.classList.add('studio-first');
+if (location.hash === '#studio' || location.hash === '#media')
+  document.documentElement.classList.add('studio-first');

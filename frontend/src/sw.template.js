@@ -23,7 +23,7 @@ self.addEventListener('fetch', (e) => {
       (hit) =>
         hit ||
         fetch(e.request).then((res) => {
-          if (res.ok && /\/(pdfjs|ocr)\//.test(url.pathname)) {
+          if (res.ok && /\/(pdfjs|ocr|ffmpeg)\//.test(url.pathname)) {
             const copy = res.clone();
             e.waitUntil(caches.open(EXTRAS).then((c) => c.put(e.request, copy)));
           }

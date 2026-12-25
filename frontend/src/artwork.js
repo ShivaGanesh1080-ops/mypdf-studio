@@ -140,6 +140,27 @@ const G = {
       '<path class="r" d="M30 29h24a5 5 0 0 1 5 5v13a5 5 0 0 1-5 5H42l-8 8v-8h-4a5 5 0 0 1-5-5V34a5 5 0 0 1 5-5z"/><path class="w" d="M32 37h20M32 44h12"/>',
     ),
   save: pgl + rs('M32 16v22M23 30l9 9 9-9'),
+  m_img_comp:
+    '<rect class="l" x="8" y="8" width="48" height="48" rx="4" stroke-dasharray="4 4"/>' +
+    an('scale(.82)', sh(16, 16, 32, 32) + '<circle class="r" cx="25" cy="25" r="3.5"/><path class="rs" d="M20 42l8-9 6 6 5-5 5 8"/>') +
+    rs('M7 57l7-7M57 7l-7 7'),
+  m_img_conv:
+    an('translate(-4px,-2px)', sh(8, 10, 28, 34) + '<circle class="r" cx="18" cy="21" r="3"/><path class="rs" d="M12 38l7-8 5 5 7-7"/>') +
+    an('translate(4px,2px)', sh(28, 20, 28, 34) + disc('<path class="w" d="M43 47h8M48 44l3 3-3 3"/>')),
+  m_vid_comp:
+    '<rect class="l" x="7" y="10" width="50" height="44" rx="4" stroke-dasharray="4 4"/>' +
+    an('scale(.82)', sh(14, 16, 36, 32) + '<polygon class="r" points="28,25 40,32 28,39"/>') +
+    rs('M12 15v5M52 15v5M12 44v5M52 44v5'),
+  m_vid_aud:
+    an('translate(-4px,0)', sh(8, 12, 32, 38) + '<path class="rs" d="M19 25l9 6-9 6z"/>') +
+    an('translate(4px,-2px)', disc('<path class="w" d="M45 51V42l7-2v8"/><circle cx="43" cy="51" r="2.2" fill="#fff"/>')),
+  m_aud_comp:
+    sh(8, 14, 48, 36) +
+    an('scale(.86,1)', '<path class="rs" d="M16 32v-8M24 32v-14M32 32v-11M40 32v-14M48 32v-8M16 32v8M24 32v14M32 32v11M40 32v14M48 32v8"/>'),
+  m_aud_clean:
+    '<path class="l" d="M8 32h48M12 24v16M18 18v28M24 27v10"/>' +
+    an('translate(3px,0)', '<path class="rs" d="M30 20v24M38 14v36M46 22v20M54 27v10"/>') +
+    '<circle class="r" cx="50" cy="14" r="5"/>',
 };
 export const gl = (id) => `<svg class="g" viewBox="0 0 64 64" aria-hidden="true">${G[id]}</svg>`;
 export const D = {
@@ -169,4 +190,10 @@ export const D = {
   repair: 'Rescue pages from a broken file',
   read: 'Copy out the text of any page',
   ai: 'Summarise, question or translate',
+  m_img_comp: 'Shrink JPG, PNG or WebP batches with live size comparison',
+  m_img_conv: 'Convert JPG, PNG and WebP formats locally in batches',
+  m_vid_comp: 'Compress MP4 or WebM clips by resolution, bitrate and FPS',
+  m_vid_aud: 'Extract crisp MP3, M4A, OGG or WAV audio from video',
+  m_aud_comp: 'Reduce audio size with bitrate, sample rate and mono controls',
+  m_aud_clean: 'Strip fan hiss, 50/60Hz hum and rumble using local DSP',
 };

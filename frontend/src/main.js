@@ -6,6 +6,7 @@ import { frame, ap, inv, canvas, numText, numPos } from './geometry.js';
 import { openWithPdfJs } from './services/pdfjs.js';
 import { officeToPdf, pdfToWord, converterIsRemote, converterHost } from './office.js';
 import { askGemini, savedKey, keyKept, rememberKey } from './gemini.js';
+import { MEDIA_TOOLS } from './media/common.js';
 
 const svc = () => import('./services/clientPdfService.js');
 
@@ -1806,11 +1807,43 @@ const show = (t) => {
   const c = $('#copy');
   if (c) c.hidden = false;
 };
+let mediaCtrl = null;
+let mediaLoadPromise = null;
+let pendingMediaTool = null;
+const loadMediaCtrl = () => {
+  if (mediaCtrl) return Promise.resolve(mediaCtrl);
+  if (!mediaLoadPromise) {
+    mediaLoadPromise = import('./mediaStudio.js').then(({ mountMediaStudio }) => {
+      mediaCtrl = mountMediaStudio($('#media'), {
+        onHome: () => {
+          go2('hero');
+          scrollTo(0, 0);
+        },
+        onPdfStudio: () => go2('studio'),
+        onTheme: () => act.theme(),
+      });
+      return mediaCtrl;
+    });
+  }
+  return mediaLoadPromise;
+};
+const openMedia = (toolId) => {
+  pendingMediaTool = toolId || null;
+  go2('media');
+};
 const go2 = (n) => {
-  const on = n === 'studio';
-  $('#home').hidden = on;
-  $('#app').hidden = !on;
-  if (on) draw();
+  const mode = n === 'studio' || n === 'media' ? n : 'hero';
+  $('#home').hidden = mode !== 'hero';
+  $('#app').hidden = mode !== 'studio';
+  $('#media').hidden = mode !== 'media';
+  if (mode === 'studio') draw();
+  if (mode === 'media') {
+    loadMediaCtrl().then((c) => {
+      const t = pendingMediaTool;
+      pendingMediaTool = null;
+      c.open(t);
+    });
+  }
   if (location.hash !== '#' + n)
     try {
       location.hash = n;
@@ -1818,11 +1851,14 @@ const go2 = (n) => {
 };
 addEventListener('hashchange', () => {
   const n = location.hash.slice(1),
-    on = n === 'studio';
-  if ($('#app').hidden === on) {
-    $('#home').hidden = on;
-    $('#app').hidden = !on;
-    if (on) draw();
+    mode = n === 'studio' || n === 'media' ? n : 'hero';
+  const curMode = !$('#app').hidden ? 'studio' : !$('#media').hidden ? 'media' : 'hero';
+  if (curMode !== mode) {
+    $('#home').hidden = mode !== 'hero';
+    $('#app').hidden = mode !== 'studio';
+    $('#media').hidden = mode !== 'media';
+    if (mode === 'studio') draw();
+    else if (mode === 'media') loadMediaCtrl().then((c) => c.open());
     else document.getElementById(n)?.scrollIntoView();
   }
 });
@@ -1871,6 +1907,7 @@ const act = {
     go2('studio');
   },
   enter: () => go2('studio'),
+  media: () => openMedia(),
   home: () => {
     go2('hero');
     scrollTo(0, 0);
@@ -1887,6 +1924,7 @@ const act = {
     try {
       localStorage.setItem('mypdf_theme', e.dataset.theme);
     } catch {}
+    mediaCtrl?.syncTheme();
   },
   board: () => {
     view = 'board';
@@ -2029,6 +2067,7 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   const d = b.dataset;
   if (d.home) {
+    if (d.home.startsWith('m_')) return openMedia(d.home);
     if (S.pages.length || locked || cmpDoc) clearWorkspace();
     setTool(d.home);
     go2('studio');
@@ -2349,6 +2388,7 @@ BD.ondragend = () => {
 };
 const isF = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
 addEventListener('dragover', (e) => {
+  if (!$('#media').hidden) return;
   if (isF(e)) {
     e.preventDefault();
     $('#over').hidden = false;
@@ -2359,6 +2399,7 @@ addEventListener('dragleave', (e) => {
 });
 addEventListener('drop', (e) => {
   $('#over').hidden = true;
+  if (!$('#media').hidden) return;
   if (isF(e)) {
     e.preventDefault();
     add([...e.dataTransfer.files]);
@@ -2370,9 +2411,17 @@ const pal = $('#pal'),
   q = $('#q');
 let hi = 0,
   hits = [];
+const MEDIA_SEARCH_ENTRIES = MEDIA_TOOLS.map((m) => [
+  m.id,
+  m.n,
+  m.k,
+  `media ${m.n} ${m.short} ${m.sub} image compress convert video mp4 webm audio mp3 wav m4a noise`,
+]);
 const search = () => {
   const w = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-  hits = [...all, SAVE].filter((t) => w.every((k) => (t[1] + ' ' + t[3]).toLowerCase().includes(k)));
+  hits = [...all, SAVE, ...MEDIA_SEARCH_ENTRIES].filter((t) =>
+    w.every((k) => (t[1] + ' ' + t[3]).toLowerCase().includes(k)),
+  );
   hi = Math.min(hi, Math.max(0, hits.length - 1));
   $('#hits').innerHTML =
     hits
@@ -2380,7 +2429,7 @@ const search = () => {
         (t, i) =>
           `<button data-hit="${t[0]}" aria-selected="${i === hi}">${gl(t[0])}<b>${t[1]}</b><small>${D[t[0]] || 'PDF, JPG, PNG or text'}</small></button>`,
       )
-      .join('') || '<p>No tool matches. Try merge, sign, smaller or password.</p>';
+      .join('') || '<p>No tool matches. Try merge, sign, video, audio or noise.</p>';
   $('#hits [aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
 };
 const openPal = () => {
@@ -2395,12 +2444,14 @@ q.oninput = () => {
   hi = 0;
   search();
 };
+const pickPalHit = (id) => {
+  pal.close();
+  if (id.startsWith('m_')) openMedia(id);
+  else setTool(id);
+};
 $('#hits').onclick = (e) => {
   const h = e.target.closest('[data-hit]');
-  if (h) {
-    pal.close();
-    setTool(h.dataset.hit);
-  }
+  if (h) pickPalHit(h.dataset.hit);
 };
 pal.onclick = (e) => {
   if (e.target === pal) pal.close();
@@ -2411,10 +2462,7 @@ q.onkeydown = (e) => {
     hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % (hits.length || 1);
     search();
   }
-  if (e.key === 'Enter' && hits[hi]) {
-    pal.close();
-    setTool(hits[hi][0]);
-  }
+  if (e.key === 'Enter' && hits[hi]) pickPalHit(hits[hi][0]);
 };
 addEventListener('keydown', (e) => {
   const c = e.ctrlKey || e.metaKey,
@@ -2483,11 +2531,11 @@ let hcat = 'All';
 const renderCats = () => {
   const c = $('#hcats');
   if (!c) return;
-  const cats = ['All', ...T.map((g) => g[0])];
+  const cats = ['All', ...T.map((g) => g[0]), 'Media'];
   c.innerHTML = cats
     .map(
       (name) =>
-        `<button role="tab" data-cat="${name}" aria-selected="${hcat === name}">${name === 'Create' ? 'Create & Convert' : name}</button>`,
+        `<button role="tab" data-cat="${name}" aria-selected="${hcat === name}">${name === 'Create' ? 'Create & Convert' : name === 'Media' ? 'Media Studio' : name}</button>`,
     )
     .join('');
 };
@@ -2498,9 +2546,10 @@ $('#hcats')?.addEventListener('click', (e) => {
   renderCats();
   dir();
 });
+const HOME_GROUPS = [...T, ['Media', MEDIA_SEARCH_ENTRIES]];
 const dir = () => {
   const w = $('#hq').value.toLowerCase().split(/\s+/).filter(Boolean);
-  const groups = hcat === 'All' ? T : T.filter((g) => g[0] === hcat);
+  const groups = hcat === 'All' ? HOME_GROUPS : HOME_GROUPS.filter((g) => g[0] === hcat);
   $('#dir').innerHTML =
     groups
       .map((g) => {
@@ -2508,10 +2557,10 @@ const dir = () => {
           w.every((k) => (t[1] + ' ' + t[3] + ' ' + D[t[0]]).toLowerCase().includes(k)),
         );
         return m.length
-          ? `<div class="grp"><h3>${g[0] === 'Create' ? 'Create & Convert' : g[0]}</h3><div>${m.map((t) => `<button class="tl" data-home="${t[0]}">${gl(t[0])}<span><b>${t[1]}</b><small>${D[t[0]]}</small></span></button>`).join('')}</div></div>`
+          ? `<div class="grp"><h3>${g[0] === 'Create' ? 'Create & Convert' : g[0] === 'Media' ? 'Media Studio (Images, Video & Audio)' : g[0]}</h3><div>${m.map((t) => `<button class="tl" data-home="${t[0]}">${gl(t[0])}<span><b>${t[1]}</b><small>${D[t[0]]}</small></span></button>`).join('')}</div></div>`
           : '';
       })
-      .join('') || '<p>No tool matches. Try jpg, ppt, html, merge, sign, smaller or password.</p>';
+      .join('') || '<p>No tool matches. Try video, audio, noise, jpg, ppt, html, merge or sign.</p>';
 };
 $('#hq').oninput = dir;
 renderCats();
@@ -2530,6 +2579,7 @@ addEventListener('offline', net);
 rail();
 panel();
 if (location.hash === '#studio') go2('studio');
+else if (location.hash === '#media') go2('media');
 document.documentElement.classList.remove('studio-first');
 
 /* ---------- Leaving, failing, installing ---------- */

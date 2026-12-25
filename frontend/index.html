@@ -59,7 +59,7 @@
               />
               <path d="M17.5 0 28 10.5H20a2.5 2.5 0 0 1-2.5-2.5Z" fill="#ffb3ae" /></svg
             >MyPDF Studio</button
-          ><a class="n t" href="#tools">Tools</a><a class="n t" href="#privacy">Privacy</a
+          ><a class="n t" href="#tools">Tools</a><button class="n t" data-act="media">Media Studio</button><a class="n t" href="#privacy">Privacy</a
           ><button class="n t" data-act="theme">Light or dark</button
           ><button class="n t" id="install" data-act="install" hidden>Install</button
           ><button class="n o" data-act="enter">Open studio</button>
@@ -73,7 +73,8 @@
             </p>
             <div class="cta">
               <button class="pill" data-act="pick">Choose files</button
-              ><button class="pill gh" data-act="sample">Try a sample</button>
+              ><button class="pill gh" data-act="sample">Try a sample</button
+              ><button class="pill gh" data-act="media">Media Studio</button>
             </div>
           </div>
         </div>
@@ -200,12 +201,12 @@
       </section>
       <section id="tools" class="wrap">
         <div class="top">
-          <h2 class="h">Twenty-six tools, one studio desk</h2>
+          <h2 class="h">Thirty-two tools, one studio</h2>
           <label class="srch"
             ><span data-i="search"></span
             ><input
               id="hq"
-              placeholder="Try jpg, ppt, html, sign, smaller"
+              placeholder="Try video, audio, noise, jpg, ppt, html, sign"
               aria-label="Search tools"
               autocomplete="off"
           /></label>
@@ -357,6 +358,7 @@
       </main>
       <div id="pop" class="pan" role="dialog" aria-label="Export" hidden></div>
     </div>
+    <div id="media" hidden></div>
     <div id="over" hidden>Let go to add</div>
     <div id="toast" role="status" hidden></div>
     <dialog id="pal" aria-label="Find a tool">
